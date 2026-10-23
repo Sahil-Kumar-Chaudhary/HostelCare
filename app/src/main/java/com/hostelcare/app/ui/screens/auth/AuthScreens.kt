@@ -159,6 +159,17 @@ fun SplashScreen(navController: NavController, app: HostelCareApp) {
     LaunchedEffect(Unit) {
         if (hasNavigated) return@LaunchedEffect
 
+        // Preload user in background concurrent with splash display
+        val userDeferred = async(Dispatchers.IO) {
+            try {
+                withTimeoutOrNull(4200L) {
+                    app.repository.getCurrentUser()
+                } ?: app.repository.getCachedUser() ?: app.repository.currentUserFlow().firstOrNull()
+            } catch (e: Exception) {
+                app.repository.getCachedUser()
+            }
+        }
+
         val elapsed = System.currentTimeMillis() - splashStartTimestamp
         val remainingTime = (SPLASH_DURATION_MS - elapsed).coerceAtLeast(0L)
         if (remainingTime > 0) {
@@ -167,9 +178,7 @@ fun SplashScreen(navController: NavController, app: HostelCareApp) {
 
         if (!hasNavigated) {
             hasNavigated = true
-            val currentUser = withTimeoutOrNull(2000L) {
-                app.repository.getCurrentUser()
-            } ?: app.repository.currentUserFlow().firstOrNull()
+            val currentUser = userDeferred.await()
 
             val destination = getDestinationForRole(currentUser?.role)
             navController.navigate(destination) {
