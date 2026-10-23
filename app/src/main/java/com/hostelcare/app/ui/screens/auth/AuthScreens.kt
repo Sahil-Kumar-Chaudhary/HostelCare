@@ -42,7 +42,30 @@ import com.hostelcare.app.data.model.User
 import com.hostelcare.app.ui.navigation.Routes
 import com.hostelcare.app.ui.theme.*
 import com.hostelcare.app.ui.components.HostelCareLogo
+import com.hostelcare.app.R
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.firstOrNull
@@ -119,11 +142,20 @@ const val SPLASH_DURATION_MS = 5000L
 
 @Composable
 fun SplashScreen(navController: NavController, app: HostelCareApp) {
-    val factory = AppViewModelFactory(app.repository, app.aiAnalyzer)
-    val viewModel: AuthViewModel = viewModel(factory = factory)
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
     val splashStartTimestamp = rememberSaveable { System.currentTimeMillis() }
     var hasNavigated by rememberSaveable { mutableStateOf(false) }
 
+    // Smooth entrance animation for all splash elements
+    val entranceAnim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        entranceAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
+        )
+    }
+
+    // Exact 5-second splash duration logic
     LaunchedEffect(Unit) {
         if (hasNavigated) return@LaunchedEffect
 
@@ -146,22 +178,395 @@ fun SplashScreen(navController: NavController, app: HostelCareApp) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(modifier = Modifier.align(Alignment.Center).offset(y = (-30).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AppLogoAndTitle(logoSize = 110.dp)
-            Spacer(modifier = Modifier.height(36.dp))
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+    val bgGradient = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF090E17),
+                Color(0xFF0F1A30),
+                Color(0xFF131E35)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFF7FAFD),
+                Color(0xFFEDF5FD)
+            )
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgGradient)
+    ) {
+        val screenWidth = maxWidth
+        val screenHeight = maxHeight
+        val isCompactScreen = screenHeight < 680.dp
+
+        // Layer 1: Top-Left Organic Curved Waves
+        SplashTopLeftWavesCanvas(
+            isDark = isDark,
+            entranceAlpha = entranceAnim.value,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Layer 2: Campus Skyline Silhouette near bottom
+        val skylineOffsetBottom = if (isCompactScreen) 24.dp else 40.dp
+        Image(
+            painter = painterResource(id = R.drawable.hostel_splash_skyline),
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(bottom = skylineOffsetBottom)
+                .alpha((if (isDark) 0.32f else 0.85f) * entranceAnim.value),
+            colorFilter = if (isDark) ColorFilter.tint(Color(0xFF60A5FA), BlendMode.SrcIn) else null,
+            contentScale = ContentScale.FillWidth
+        )
+
+        // Layer 3: Layered Bottom Waves Canvas
+        SplashBottomWavesCanvas(
+            isDark = isDark,
+            entranceAlpha = entranceAnim.value,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Layer 4: Central Content (Hostel Building, Branding, Animated Loading Bar)
+        val buildingWidth = (screenWidth * 0.72f).coerceIn(210.dp, 290.dp)
+        val topOffset = if (isCompactScreen) {
+            (screenHeight * 0.12f).coerceAtLeast(24.dp)
+        } else {
+            (screenHeight * 0.17f).coerceIn(60.dp, 160.dp)
         }
-        
-        Column(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Business, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("STUDENT HOUSING NETWORK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, letterSpacing = 1.sp)
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("Lovely Professional University", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val brandingSpacing = if (isCompactScreen) 12.dp else 18.dp
+        val loadingSpacing = if (isCompactScreen) 22.dp else 36.dp
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topOffset, start = 24.dp, end = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Central Modern Hostel Building Illustration
+            SplashHostelBuildingIllustration(
+                isDark = isDark,
+                buildingWidth = buildingWidth,
+                entranceProgress = entranceAnim.value
+            )
+
+            Spacer(modifier = Modifier.height(brandingSpacing))
+
+            // Application Name & Tagline
+            SplashBrandingSection(
+                isDark = isDark,
+                entranceProgress = entranceAnim.value
+            )
+
+            Spacer(modifier = Modifier.height(loadingSpacing))
+
+            // Modern Horizontal Loading Indicator & Status
+            SplashLoadingSection(
+                isDark = isDark,
+                entranceProgress = entranceAnim.value
+            )
         }
+    }
+}
+
+@Composable
+private fun SplashHostelBuildingIllustration(
+    isDark: Boolean,
+    buildingWidth: androidx.compose.ui.unit.Dp,
+    entranceProgress: Float,
+    modifier: Modifier = Modifier
+) {
+    val scale = 0.92f + (0.08f * entranceProgress)
+    val alpha = entranceProgress.coerceIn(0f, 1f)
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (isDark) {
+            // Soft ambient cyan/blue halo behind the circular dome in dark mode
+            Box(
+                modifier = Modifier
+                    .size(buildingWidth * 0.85f)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                Color(0xFF38BDF8).copy(alpha = 0.20f),
+                                Color(0xFF1E3A8A).copy(alpha = 0.08f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
+
+        Image(
+            painter = painterResource(id = R.drawable.hostel_splash_building),
+            contentDescription = "HostelCare Campus Building",
+            modifier = Modifier
+                .width(buildingWidth)
+                .aspectRatio(336f / 260f),
+            contentScale = ContentScale.Fit
+        )
+    }
+}
+
+@Composable
+private fun SplashBrandingSection(
+    isDark: Boolean,
+    entranceProgress: Float,
+    modifier: Modifier = Modifier
+) {
+    val hostelColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0B1727)
+    val careColor = if (isDark) Color(0xFF38BDF8) else Color(0xFF1D6EE5)
+    val taglineColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+
+    // Staggered entrance for branding
+    val textAlpha = ((entranceProgress - 0.15f) / 0.85f).coerceIn(0f, 1f)
+    val textTranslationY = (1f - textAlpha) * 16f
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                alpha = textAlpha
+                translationY = textTranslationY
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = hostelColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 38.sp,
+                        letterSpacing = (-0.5).sp
+                    )
+                ) {
+                    append("Hostel")
+                }
+                withStyle(
+                    SpanStyle(
+                        color = careColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 38.sp,
+                        letterSpacing = (-0.5).sp
+                    )
+                ) {
+                    append("Care")
+                }
+            },
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Safe Hostel. Happy Students.",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = taglineColor,
+            textAlign = TextAlign.Center,
+            letterSpacing = 0.1.sp
+        )
+    }
+}
+
+@Composable
+private fun SplashLoadingSection(
+    isDark: Boolean,
+    entranceProgress: Float,
+    modifier: Modifier = Modifier
+) {
+    val trackColor = if (isDark) Color(0xFF1E293B) else Color(0xFFDBEAFE)
+    val barColor = if (isDark) Color(0xFF38BDF8) else Color(0xFF1D6EE5)
+    val barColorEnd = if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    val textColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    val loadingAlpha = ((entranceProgress - 0.30f) / 0.70f).coerceIn(0f, 1f)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "SplashLoading")
+    val animProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ProgressAnimation"
+    )
+
+    Column(
+        modifier = modifier.graphicsLayer { alpha = loadingAlpha },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        val trackWidth = 200.dp
+        val indicatorWidth = 85.dp
+        val maxTravel = trackWidth - indicatorWidth
+        val currentOffset = maxTravel * animProgress
+
+        // Horizontal capsule track
+        Box(
+            modifier = Modifier
+                .width(trackWidth)
+                .height(5.dp)
+                .clip(CircleShape)
+                .background(trackColor)
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = currentOffset)
+                    .width(indicatorWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(barColor, barColorEnd)
+                        )
+                    )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = "Getting things ready...",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            color = textColor,
+            letterSpacing = 0.2.sp
+        )
+    }
+}
+
+@Composable
+private fun SplashTopLeftWavesCanvas(
+    isDark: Boolean,
+    entranceAlpha: Float,
+    modifier: Modifier = Modifier
+) {
+    val outerColor = if (isDark) Color(0xFF3B82F6).copy(alpha = 0.25f) else Color(0xFF2563EB).copy(alpha = 0.35f)
+    val innerColor1 = if (isDark) Color(0xFF2563EB) else Color(0xFF1D6EE5)
+    val innerColor2 = if (isDark) Color(0xFF1D4ED8) else Color(0xFF0E52BE)
+
+    Canvas(modifier = modifier.graphicsLayer { alpha = entranceAlpha }) {
+        val w = size.width
+        val h = size.height
+
+        // Outer wave
+        val outerPath = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(w * 0.42f, 0f)
+            cubicTo(
+                w * 0.28f, h * 0.04f,
+                w * 0.08f, h * 0.13f,
+                0f, h * 0.16f
+            )
+            close()
+        }
+        drawPath(outerPath, color = outerColor)
+
+        // Inner wave
+        val innerPath = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(w * 0.27f, 0f)
+            cubicTo(
+                w * 0.16f, h * 0.025f,
+                w * 0.04f, h * 0.075f,
+                0f, h * 0.11f
+            )
+            close()
+        }
+        drawPath(
+            innerPath,
+            brush = Brush.linearGradient(
+                colors = listOf(innerColor1, innerColor2),
+                start = Offset.Zero,
+                end = Offset(w * 0.27f, h * 0.11f)
+            )
+        )
+    }
+}
+
+@Composable
+private fun SplashBottomWavesCanvas(
+    isDark: Boolean,
+    entranceAlpha: Float,
+    modifier: Modifier = Modifier
+) {
+    val backWaveColor = if (isDark) Color(0xFF1E40AF).copy(alpha = 0.45f) else Color(0xFF38BDF8).copy(alpha = 0.35f)
+    val frontWaveColors = if (isDark) {
+        listOf(Color(0xFF1E3A8A), Color(0xFF0F172A))
+    } else {
+        listOf(Color(0xFF1D6EE5), Color(0xFF0B4BB8))
+    }
+    val rimColor = if (isDark) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFF93C5FD).copy(alpha = 0.50f)
+
+    Canvas(modifier = modifier.graphicsLayer { alpha = entranceAlpha }) {
+        val w = size.width
+        val h = size.height
+
+        // Back wave
+        val backPath = Path().apply {
+            moveTo(0f, h)
+            lineTo(0f, h * 0.90f)
+            cubicTo(
+                w * 0.35f, h * 0.96f,
+                w * 0.70f, h * 0.88f,
+                w, h * 0.83f
+            )
+            lineTo(w, h)
+            close()
+        }
+        drawPath(backPath, color = backWaveColor)
+
+        // Front wave
+        val frontPath = Path().apply {
+            moveTo(0f, h)
+            lineTo(0f, h * 0.94f)
+            cubicTo(
+                w * 0.32f, h * 0.985f,
+                w * 0.68f, h * 0.93f,
+                w, h * 0.86f
+            )
+            lineTo(w, h)
+            close()
+        }
+        drawPath(
+            frontPath,
+            brush = Brush.verticalGradient(
+                colors = frontWaveColors,
+                startY = h * 0.86f,
+                endY = h
+            )
+        )
+
+        // Subtle glowing rim on front wave
+        val rimPath = Path().apply {
+            moveTo(0f, h * 0.94f)
+            cubicTo(
+                w * 0.32f, h * 0.985f,
+                w * 0.68f, h * 0.93f,
+                w, h * 0.86f
+            )
+        }
+        drawPath(
+            rimPath,
+            color = rimColor,
+            style = Stroke(width = 1.5.dp.toPx())
+        )
     }
 }
 
