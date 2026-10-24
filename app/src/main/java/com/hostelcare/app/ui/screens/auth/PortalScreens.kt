@@ -32,6 +32,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.hostelcare.app.R
 import com.hostelcare.app.AppViewModelFactory
 import com.hostelcare.app.HostelCareApp
 import com.hostelcare.app.data.model.Role
@@ -45,224 +53,226 @@ import com.hostelcare.app.ui.theme.*
  */
 @Composable
 fun PortalSelectionScreen(navController: NavController, app: HostelCareApp) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
     var showAboutDialog by remember { mutableStateOf(false) }
 
     if (showAboutDialog) {
         AboutAppDialog(onDismiss = { showAboutDialog = false })
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        val totalHeight = maxHeight
+    AuthScreenScaffold(isDark = isDark) {
         val totalWidth = maxWidth
+        val totalHeight = maxHeight
         val isNarrow = totalWidth < 360.dp
         val isShort = totalHeight < 700.dp
-        val isCompact = totalHeight < 780.dp
 
-        // Adaptive vertical spacing that fits standard screens naturally and allows smooth scrolling on short screens
-        val topToBannerSpacer = if (isShort) 4.dp else if (isCompact) 8.dp else 12.dp
-        val bannerToBrandingSpacer = if (isShort) 6.dp else if (isCompact) 10.dp else 14.dp
-        val brandingToWelcomeSpacer = if (isShort) 8.dp else if (isCompact) 12.dp else 16.dp
-        val welcomeToCardsSpacer = if (isShort) 8.dp else if (isCompact) 12.dp else 16.dp
-        val cardSpacing = if (isShort) 8.dp else if (isCompact) 10.dp else 12.dp
-        val cardsToFooterSpacer = if (isShort) 12.dp else if (isCompact) 16.dp else 22.dp
-        val bottomSpacer = if (isShort) 16.dp else 20.dp
-
-        val bannerHeight = if (isShort) 74.dp else if (isCompact) 84.dp else 96.dp
-        val bannerWidth = if (isNarrow) 184.dp else if (isShort) 200.dp else 226.dp
-        val cardMinHeight = if (isShort) 66.dp else if (isCompact) 72.dp else 78.dp
+        val buildingWidth = if (isNarrow) 140.dp else if (isShort) 150.dp else 170.dp
+        val cardSpacing = if (isShort) 8.dp else 10.dp
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isNarrow) 14.dp else 20.dp),
+                .padding(horizontal = if (isNarrow) 16.dp else 22.dp)
+                .padding(top = if (isShort) 8.dp else 14.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AdaptivePortalLayout(
-                minViewportHeight = totalHeight,
-                minSpacingBetween = cardsToFooterSpacer,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 480.dp),
-                content = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = if (isShort) 8.dp else 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Top action bar with "About App"
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                onClick = { showAboutDialog = true },
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                shadowElevation = 1.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "?",
-                                            color = Color.White,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "About App",
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(topToBannerSpacer))
-
-                        // Campus Building Illustration Banner
-                        CampusIllustrationBanner(
-                            bannerHeight = bannerHeight,
-                            bannerWidth = bannerWidth
-                        )
-
-                        Spacer(modifier = Modifier.height(bannerToBrandingSpacer))
-
-                        // Branding Title and Tagline
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Hostel",
-                                fontSize = if (isNarrow) 24.sp else 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "Care",
-                                fontSize = if (isNarrow) 24.sp else 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Safe Hostel. Happy Students.",
-                            fontSize = if (isNarrow) 13.sp else 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.height(brandingToWelcomeSpacer))
-
-                        // Welcome Headline & Subtitle
-                        Text(
-                            text = "Welcome to HostelCare",
-                            fontSize = if (isNarrow) 20.sp else 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            text = "Choose your portal to continue",
-                            fontSize = if (isNarrow) 13.5.sp else 14.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.height(welcomeToCardsSpacer))
-
-                        // Portal Card 1: Student Portal
-                        PortalCard(
-                            title = "Student Portal",
-                            description = "Submit complaints and track progress",
-                            icon = Icons.Default.School,
-                            iconTint = Color(0xFF2563EB),
-                            iconContainerColor = if (MaterialTheme.colorScheme.surface == Color.White) Color(0xFFEBF2FE) else Color(0xFF1E3A8A).copy(alpha = 0.35f),
-                            onClick = {
-                                navController.navigate(Routes.LOGIN) { launchSingleTop = true }
-                            },
-                            isNarrow = isNarrow,
-                            cardMinHeight = cardMinHeight
-                        )
-
-                        Spacer(modifier = Modifier.height(cardSpacing))
-
-                        // Portal Card 2: Warden Portal
-                        PortalCard(
-                            title = "Warden Portal",
-                            description = "Manage complaints, assign staff and monitor work",
-                            icon = Icons.Default.Security,
-                            iconTint = Color(0xFFD97706),
-                            iconContainerColor = if (MaterialTheme.colorScheme.surface == Color.White) Color(0xFFFEF3C7) else Color(0xFF78350F).copy(alpha = 0.35f),
-                            onClick = {
-                                navController.navigate(Routes.WARDEN_LOGIN) { launchSingleTop = true }
-                            },
-                            isNarrow = isNarrow,
-                            cardMinHeight = cardMinHeight
-                        )
-
-                        Spacer(modifier = Modifier.height(cardSpacing))
-
-                        // Portal Card 3: Maintenance Staff Portal
-                        PortalCard(
-                            title = "Maintenance Staff Portal",
-                            description = "View assigned tasks and update repair progress",
-                            icon = Icons.Default.Build,
-                            iconTint = Color(0xFF16A34A),
-                            iconContainerColor = if (MaterialTheme.colorScheme.surface == Color.White) Color(0xFFDCFCE7) else Color(0xFF064E3B).copy(alpha = 0.35f),
-                            onClick = {
-                                navController.navigate(Routes.STAFF_LOGIN) { launchSingleTop = true }
-                            },
-                            isNarrow = isNarrow,
-                            cardMinHeight = cardMinHeight
-                        )
-                    }
-                },
-                footer = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Footer note
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Groups,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "One app for a better hostel experience",
-                                fontSize = if (isNarrow) 11.5.sp else 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(bottomSpacer))
-                    }
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Top-right action: "? About App"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AuthTopBarPillButton(
+                        text = "About App",
+                        icon = Icons.Default.Help,
+                        onClick = { showAboutDialog = true },
+                        isDark = isDark
+                    )
                 }
-            )
+
+                Spacer(modifier = Modifier.height(if (isShort) 6.dp else 10.dp))
+
+                // Modern hostel building illustration
+                Box(contentAlignment = Alignment.Center) {
+                    if (isDark) {
+                        Box(
+                            modifier = Modifier
+                                .size(buildingWidth * 0.85f)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            Color(0xFF38BDF8).copy(alpha = 0.20f),
+                                            Color(0xFF1E3A8A).copy(alpha = 0.08f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                    }
+
+                    Image(
+                        painter = painterResource(id = R.drawable.hostel_splash_building),
+                        contentDescription = "HostelCare Campus Building",
+                        modifier = Modifier
+                            .width(buildingWidth)
+                            .aspectRatio(336f / 260f),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(if (isShort) 6.dp else 8.dp))
+
+                // Branding Title: "HostelCare"
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                color = if (isDark) Color(0xFFF8FAFC) else Color(0xFF101828),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (isNarrow) 26.sp else 30.sp,
+                                letterSpacing = (-0.5).sp
+                            )
+                        ) {
+                            append("Hostel")
+                        }
+                        withStyle(
+                            SpanStyle(
+                                color = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (isNarrow) 26.sp else 30.sp,
+                                letterSpacing = (-0.5).sp
+                            )
+                        ) {
+                            append("Care")
+                        }
+                    },
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                // Tagline
+                Text(
+                    text = "Safe Hostel. Happy Students.",
+                    fontSize = if (isNarrow) 13.sp else 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF667085)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Subtle horizontal accent pill
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(2.5.dp)
+                        .clip(CircleShape)
+                        .background(if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1))
+                )
+
+                Spacer(modifier = Modifier.height(if (isShort) 10.dp else 14.dp))
+
+                // Welcome Section
+                Text(
+                    text = "Welcome to HostelCare",
+                    fontSize = if (isNarrow) 19.sp else 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDark) Color(0xFFF8FAFC) else Color(0xFF101828)
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "Choose your portal to continue",
+                    fontSize = if (isNarrow) 13.sp else 14.sp,
+                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF667085)
+                )
+
+                Spacer(modifier = Modifier.height(if (isShort) 12.dp else 16.dp))
+
+                // Card 1: Student Portal
+                PortalSelectionOptionCard(
+                    title = "Student Portal",
+                    description = "Submit complaints and track progress",
+                    icon = Icons.Default.School,
+                    accentColor = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF),
+                    iconContainerColor = if (isDark) Color(0xFF1E3A8A).copy(alpha = 0.4f) else Color(0xFFEFF4FF),
+                    onClick = {
+                        navController.navigate(Routes.LOGIN) { launchSingleTop = true }
+                    },
+                    isDark = isDark
+                )
+
+                Spacer(modifier = Modifier.height(cardSpacing))
+
+                // Card 2: Warden Portal
+                PortalSelectionOptionCard(
+                    title = "Warden Portal",
+                    description = "Manage complaints, assign staff and monitor work",
+                    icon = Icons.Default.Security,
+                    accentColor = if (isDark) Color(0xFFFB923C) else Color(0xFFEA580C),
+                    iconContainerColor = if (isDark) Color(0xFF7C2D12).copy(alpha = 0.4f) else Color(0xFFFFF7ED),
+                    onClick = {
+                        navController.navigate(Routes.WARDEN_LOGIN) { launchSingleTop = true }
+                    },
+                    isDark = isDark
+                )
+
+                Spacer(modifier = Modifier.height(cardSpacing))
+
+                // Card 3: Maintenance Staff Portal
+                PortalSelectionOptionCard(
+                    title = "Maintenance Staff Portal",
+                    description = "View assigned tasks and update repair progress",
+                    icon = Icons.Default.Build,
+                    accentColor = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
+                    iconContainerColor = if (isDark) Color(0xFF064E3B).copy(alpha = 0.4f) else Color(0xFFF0FDF4),
+                    onClick = {
+                        navController.navigate(Routes.STAFF_LOGIN) { launchSingleTop = true }
+                    },
+                    isDark = isDark
+                )
+
+                Spacer(modifier = Modifier.height(if (isShort) 16.dp else 22.dp))
+
+                // Footer Section
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF667085),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = "One app for a better hostel experience",
+                            fontSize = 12.sp,
+                            color = if (isDark) Color(0xFF94A3B8) else Color(0xFF667085)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Small blue dash accent underneath
+                    Box(
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(2.5.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF))
+                    )
+                }
+            }
         }
     }
 }
@@ -704,6 +714,7 @@ fun ForgotPasswordDialog(portalTitle: String, onDismiss: () -> Unit) {
  */
 @Composable
 fun WardenLoginScreen(navController: NavController, app: HostelCareApp) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
     val factory = AppViewModelFactory(app.repository, app.aiAnalyzer)
     val viewModel: AuthViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -723,7 +734,7 @@ fun WardenLoginScreen(navController: NavController, app: HostelCareApp) {
     }
 
     if (showForgotDialog) {
-        ForgotPasswordDialog(portalTitle = "Warden", onDismiss = { showForgotDialog = false })
+        ForgotPasswordDialog(portalTitle = "Chief Warden", onDismiss = { showForgotDialog = false })
     }
 
     // Role-aware security validation
@@ -743,96 +754,84 @@ fun WardenLoginScreen(navController: NavController, app: HostelCareApp) {
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    AuthScreenScaffold(isDark = isDark) {
         val totalWidth = maxWidth
-        val totalHeight = maxHeight
         val isNarrow = totalWidth < 360.dp
-        val isShort = totalHeight < 700.dp
-        val badgeSize = if (isShort) 76.dp else 92.dp
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isNarrow) 16.dp else 24.dp),
+                .padding(horizontal = if (isNarrow) 16.dp else 24.dp)
+                .padding(top = 12.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .padding(vertical = if (isShort) 8.dp else 16.dp),
+                    .widthIn(max = 460.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top navigation bar with Switch Portal
-                AuthTopBar(
-                    onSwitchPortal = {
-                        viewModel.resetState()
-                        navController.navigate(Routes.PORTAL_SELECTION) {
-                            popUpTo(Routes.PORTAL_SELECTION) { inclusive = true }
-                        }
-                    }
+                // Top Action: "⊞ Switch Portal"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AuthTopBarPillButton(
+                        text = "Switch Portal",
+                        icon = Icons.Default.GridView,
+                        onClick = {
+                            viewModel.resetState()
+                            navController.navigate(Routes.PORTAL_SELECTION) {
+                                popUpTo(Routes.PORTAL_SELECTION) { inclusive = true }
+                            }
+                        },
+                        isDark = isDark
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Hero: Chief Warden
+                AuthRoleHeroHeader(
+                    prefixTitle = "Chief Warden",
+                    accentTitle = "Login",
+                    subtitle = "Manage hostel complaints, assign staff and monitor work across the campus",
+                    heroIcon = Icons.Default.Security,
+                    heroIconTint = if (isDark) Color(0xFFFB923C) else Color(0xFFEA580C),
+                    heroContainerColor = if (isDark) Color(0xFF7C2D12).copy(alpha = 0.4f) else Color(0xFFFFF7ED),
+                    isDark = isDark
                 )
 
-                Spacer(modifier = Modifier.height(if (isShort) 10.dp else 16.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-                // Warden Hero Avatar
-                RoleHeroBadge(
-                    icon = Icons.Default.SupervisorAccount,
-                    iconTint = Color(0xFFD97706),
-                    containerColor = if (MaterialTheme.colorScheme.surface == Color.White) Color(0xFFFEF3C7) else Color(0xFF78350F).copy(alpha = 0.35f),
-                    badgeIcon = Icons.Default.Security,
-                    badgeTint = Color(0xFFD97706),
-                    badgeSize = badgeSize
-                )
-
-                Spacer(modifier = Modifier.height(if (isShort) 12.dp else 20.dp))
-
-                Text(
-                    text = "Warden Login",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Manage hostel complaints, assign staff and monitor work",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = if (isNarrow) 8.dp else 16.dp)
-                )
-
-                Spacer(modifier = Modifier.height(if (isShort) 18.dp else 28.dp))
-
-                // Email Field
-                CustomTextField(
+                // Email field
+                AuthInputField(
                     value = email,
                     onValueChange = {
                         email = it
                         customErrorMessage = null
                     },
                     placeholder = "Email",
-                    leadingIcon = { Icon(Icons.Default.MailOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    leadingIcon = Icons.Default.MailOutline,
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Password Field
-                CustomTextField(
+                // Password field
+                AuthInputField(
                     value = password,
                     onValueChange = {
                         password = it
                         customErrorMessage = null
                     },
                     placeholder = "Password",
+                    leadingIcon = Icons.Default.Lock,
                     isPassword = true,
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -850,12 +849,14 @@ fun WardenLoginScreen(navController: NavController, app: HostelCareApp) {
                         Checkbox(
                             checked = rememberMe,
                             onCheckedChange = { rememberMe = it },
-                            colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF)
+                            )
                         )
                         Text(
                             text = "Remember me",
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF344054)
                         )
                     }
 
@@ -863,7 +864,7 @@ fun WardenLoginScreen(navController: NavController, app: HostelCareApp) {
                         text = "Forgot Password?",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF),
                         modifier = Modifier.clickable { showForgotDialog = true }
                     )
                 }
@@ -886,48 +887,47 @@ fun WardenLoginScreen(navController: NavController, app: HostelCareApp) {
                     }
                 } else if (uiState is AuthState.Error) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = (uiState as AuthState.Error).message,
-                        color = DangerRed,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DangerRed.copy(alpha = 0.1f),
+                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = (uiState as AuthState.Error).message,
+                            color = DangerRed,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(12.dp),
+                            lineHeight = 18.sp
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Login Button
-                Button(
+                // Log In Button
+                AuthPrimaryButton(
+                    text = "Log In",
                     onClick = {
                         if (email.isBlank() || password.isBlank()) {
                             customErrorMessage = "Please enter your email and password"
-                            return@Button
+                            return@AuthPrimaryButton
                         }
                         customErrorMessage = null
                         viewModel.login(email.trim(), password, portal = "warden")
                     },
-                    enabled = uiState !is AuthState.Loading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    if (uiState is AuthState.Loading) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Log In", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Info notice card
-                AccessNoticeCard(
-                    title = "Warden account is provided by the administration.",
-                    message = "If you don't have an account, please contact the hostel administration."
+                    isLoading = uiState is AuthState.Loading,
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
+
+                // Information Notice Card
+                AuthNoticeCard(
+                    title = "Warden account is provided by the administration.",
+                    message = "If you don't have an account, please contact the hostel administration.",
+                    isDark = isDark
+                )
             }
         }
     }
@@ -938,6 +938,7 @@ fun WardenLoginScreen(navController: NavController, app: HostelCareApp) {
  */
 @Composable
 fun StaffLoginScreen(navController: NavController, app: HostelCareApp) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
     val factory = AppViewModelFactory(app.repository, app.aiAnalyzer)
     val viewModel: AuthViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -978,96 +979,84 @@ fun StaffLoginScreen(navController: NavController, app: HostelCareApp) {
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    AuthScreenScaffold(isDark = isDark) {
         val totalWidth = maxWidth
-        val totalHeight = maxHeight
         val isNarrow = totalWidth < 360.dp
-        val isShort = totalHeight < 700.dp
-        val badgeSize = if (isShort) 76.dp else 92.dp
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isNarrow) 16.dp else 24.dp),
+                .padding(horizontal = if (isNarrow) 16.dp else 24.dp)
+                .padding(top = 12.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .padding(vertical = if (isShort) 8.dp else 16.dp),
+                    .widthIn(max = 460.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top navigation bar with Switch Portal
-                AuthTopBar(
-                    onSwitchPortal = {
-                        viewModel.resetState()
-                        navController.navigate(Routes.PORTAL_SELECTION) {
-                            popUpTo(Routes.PORTAL_SELECTION) { inclusive = true }
-                        }
-                    }
+                // Top Action: "⊞ Switch Portal"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AuthTopBarPillButton(
+                        text = "Switch Portal",
+                        icon = Icons.Default.GridView,
+                        onClick = {
+                            viewModel.resetState()
+                            navController.navigate(Routes.PORTAL_SELECTION) {
+                                popUpTo(Routes.PORTAL_SELECTION) { inclusive = true }
+                            }
+                        },
+                        isDark = isDark
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Hero: Maintenance Staff
+                AuthRoleHeroHeader(
+                    prefixTitle = "Maintenance Staff",
+                    accentTitle = "Login",
+                    subtitle = "Access your account to view assigned tasks and update repair progress",
+                    heroIcon = Icons.Default.Build,
+                    heroIconTint = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
+                    heroContainerColor = if (isDark) Color(0xFF064E3B).copy(alpha = 0.4f) else Color(0xFFF0FDF4),
+                    isDark = isDark
                 )
 
-                Spacer(modifier = Modifier.height(if (isShort) 10.dp else 16.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-                // Staff Hero Avatar
-                RoleHeroBadge(
-                    icon = Icons.Default.Build,
-                    iconTint = Color(0xFF2563EB),
-                    containerColor = Color(0xFFE0EDFF),
-                    badgeIcon = Icons.Default.Build,
-                    badgeTint = Color(0xFF2563EB),
-                    badgeSize = badgeSize
-                )
-
-                Spacer(modifier = Modifier.height(if (isShort) 12.dp else 20.dp))
-
-                Text(
-                    text = "Staff Login",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Access your assigned tasks and update progress",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = if (isNarrow) 8.dp else 16.dp)
-                )
-
-                Spacer(modifier = Modifier.height(if (isShort) 18.dp else 28.dp))
-
-                // Email Field
-                CustomTextField(
+                // Email field
+                AuthInputField(
                     value = email,
                     onValueChange = {
                         email = it
                         customErrorMessage = null
                     },
                     placeholder = "Email",
-                    leadingIcon = { Icon(Icons.Default.MailOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    leadingIcon = Icons.Default.MailOutline,
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Password Field
-                CustomTextField(
+                // Password field
+                AuthInputField(
                     value = password,
                     onValueChange = {
                         password = it
                         customErrorMessage = null
                     },
                     placeholder = "Password",
+                    leadingIcon = Icons.Default.Lock,
                     isPassword = true,
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1085,12 +1074,14 @@ fun StaffLoginScreen(navController: NavController, app: HostelCareApp) {
                         Checkbox(
                             checked = rememberMe,
                             onCheckedChange = { rememberMe = it },
-                            colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF)
+                            )
                         )
                         Text(
                             text = "Remember me",
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF344054)
                         )
                     }
 
@@ -1098,7 +1089,7 @@ fun StaffLoginScreen(navController: NavController, app: HostelCareApp) {
                         text = "Forgot Password?",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF),
                         modifier = Modifier.clickable { showForgotDialog = true }
                     )
                 }
@@ -1121,48 +1112,47 @@ fun StaffLoginScreen(navController: NavController, app: HostelCareApp) {
                     }
                 } else if (uiState is AuthState.Error) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = (uiState as AuthState.Error).message,
-                        color = DangerRed,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DangerRed.copy(alpha = 0.1f),
+                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = (uiState as AuthState.Error).message,
+                            color = DangerRed,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(12.dp),
+                            lineHeight = 18.sp
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Login Button
-                Button(
+                // Log In Button
+                AuthPrimaryButton(
+                    text = "Log In",
                     onClick = {
                         if (email.isBlank() || password.isBlank()) {
                             customErrorMessage = "Please enter your email and password"
-                            return@Button
+                            return@AuthPrimaryButton
                         }
                         customErrorMessage = null
                         viewModel.login(email.trim(), password, portal = "staff")
                     },
-                    enabled = uiState !is AuthState.Loading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    if (uiState is AuthState.Loading) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Log In", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Info notice card
-                AccessNoticeCard(
-                    title = "Staff account is provided by the warden.",
-                    message = "If you don't have an account, please contact your warden."
+                    isLoading = uiState is AuthState.Loading,
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
+
+                // Information Notice Card
+                AuthNoticeCard(
+                    title = "Staff account is provided by the administration.",
+                    message = "If you don't have an account, please contact the hostel administration.",
+                    isDark = isDark
+                )
             }
         }
     }
