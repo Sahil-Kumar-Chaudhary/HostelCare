@@ -581,6 +581,7 @@ private fun SplashBottomWavesCanvas(
 
 @Composable
 fun LoginScreen(navController: NavController, app: HostelCareApp) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
     val factory = AppViewModelFactory(app.repository, app.aiAnalyzer)
     val viewModel: AuthViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -612,7 +613,7 @@ fun LoginScreen(navController: NavController, app: HostelCareApp) {
                     popUpTo(Routes.PORTAL_SELECTION) { inclusive = true }
                 }
             } else {
-                // Mismatched role: staff account entered on student portal
+                // Mismatched role: staff or warden account entered on student portal
                 viewModel.resetState()
                 app.repository.logout()
                 customErrorMessage = "This account is not a student account. Please use the Staff or Warden Portal."
@@ -620,101 +621,91 @@ fun LoginScreen(navController: NavController, app: HostelCareApp) {
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    AuthScreenScaffold(isDark = isDark) {
         val totalWidth = maxWidth
-        val totalHeight = maxHeight
         val isNarrow = totalWidth < 360.dp
-        val isShort = totalHeight < 700.dp
-        val badgeSize = if (isShort) 76.dp else 92.dp
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isNarrow) 16.dp else 24.dp),
+                .padding(horizontal = if (isNarrow) 16.dp else 24.dp)
+                .padding(top = 12.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .padding(vertical = if (isShort) 8.dp else 16.dp),
+                    .widthIn(max = 460.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top navigation bar with Switch Portal
-                AuthTopBar(
-                    onSwitchPortal = {
-                        viewModel.resetState()
-                        navController.navigate(Routes.PORTAL_SELECTION) {
-                            popUpTo(Routes.PORTAL_SELECTION) { inclusive = true }
-                        }
-                    }
-                )
+                // Top Action: "⊞ Switch Portal"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AuthTopBarPillButton(
+                        text = "Switch Portal",
+                        icon = Icons.Default.GridView,
+                        onClick = {
+                            viewModel.resetState()
+                            navController.navigate(Routes.PORTAL_SELECTION) {
+                                popUpTo(Routes.PORTAL_SELECTION) { inclusive = true }
+                            }
+                        },
+                        isDark = isDark
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(if (isShort) 10.dp else 16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Student Hero Avatar
-                RoleHeroBadge(
-                    icon = Icons.Default.School,
-                    iconTint = Color(0xFF2563EB),
-                    containerColor = if (MaterialTheme.colorScheme.surface == Color.White) Color(0xFFEBF2FE) else Color(0xFF1E3A8A).copy(alpha = 0.35f),
+                // Hero: Student Login (Circular blue container with graduation cap and student badge)
+                AuthRoleHeroHeader(
+                    prefixTitle = "Student",
+                    accentTitle = "Login",
+                    subtitle = "Access your account to manage complaints and track progress",
+                    heroIcon = Icons.Default.School,
+                    heroIconTint = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF),
+                    heroContainerColor = if (isDark) Color(0xFF1E3A8A).copy(alpha = 0.4f) else Color(0xFFEFF4FF),
                     badgeIcon = Icons.Default.Person,
-                    badgeTint = Color(0xFF2563EB),
-                    badgeSize = badgeSize
+                    badgeIconTint = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF),
+                    isDark = isDark
                 )
 
-                Spacer(modifier = Modifier.height(if (isShort) 12.dp else 20.dp))
-
-                Text(
-                    text = "Student Login",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Access your account to manage complaints and track progress",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = if (isNarrow) 8.dp else 16.dp)
-                )
-
-                Spacer(modifier = Modifier.height(if (isShort) 18.dp else 28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 // Email / Student ID field
-                CustomTextField(
+                AuthInputField(
                     value = email,
                     onValueChange = {
                         email = it
                         customErrorMessage = null
                     },
                     placeholder = "Email / Student ID",
-                    leadingIcon = { Icon(Icons.Default.MailOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    leadingIcon = Icons.Default.MailOutline,
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Password field
-                CustomTextField(
+                AuthInputField(
                     value = password,
                     onValueChange = {
                         password = it
                         customErrorMessage = null
                     },
                     placeholder = "Password",
+                    leadingIcon = Icons.Default.Lock,
                     isPassword = true,
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    isDark = isDark
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Remember me & Forgot Password row
+                // Remember me & Forgot Password Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -727,12 +718,14 @@ fun LoginScreen(navController: NavController, app: HostelCareApp) {
                         Checkbox(
                             checked = rememberMe,
                             onCheckedChange = { rememberMe = it },
-                            colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF)
+                            )
                         )
                         Text(
                             text = "Remember me",
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF344054)
                         )
                     }
 
@@ -740,7 +733,7 @@ fun LoginScreen(navController: NavController, app: HostelCareApp) {
                         text = "Forgot Password?",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF155EEF),
                         modifier = Modifier.clickable { showForgotDialog = true }
                     )
                 }
@@ -763,110 +756,72 @@ fun LoginScreen(navController: NavController, app: HostelCareApp) {
                     }
                 } else if (uiState is AuthState.Error) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = (uiState as AuthState.Error).message,
-                        color = DangerRed,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Login Button
-                Button(
-                    onClick = {
-                        if (email.isBlank() || password.isBlank()) {
-                            customErrorMessage = "Please enter your email/student ID and password"
-                            return@Button
-                        }
-                        customErrorMessage = null
-                        viewModel.login(email.trim(), password, portal = "student")
-                    },
-                    enabled = uiState !is AuthState.Loading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    if (uiState is AuthState.Loading) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Log In", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // OR Divider
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                    Text(
-                        text = "OR",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Create Account Action Card
-                Surface(
-                    onClick = { navController.navigate(Routes.SIGN_UP) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shadowElevation = 1.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DangerRed.copy(alpha = 0.1f),
+                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (MaterialTheme.colorScheme.surface == Color.White) Color(0xFFEBF2FE) else Color(0xFF1E3A8A).copy(alpha = 0.35f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "New to HostelCare?",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Create your student account",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = (uiState as AuthState.Error).message,
+                            color = DangerRed,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(12.dp),
+                            lineHeight = 18.sp
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Log In Button
+                AuthPrimaryButton(
+                    text = "Log In",
+                    onClick = {
+                        if (email.isBlank() || password.isBlank()) {
+                            customErrorMessage = "Please enter your email/student ID and password"
+                            return@AuthPrimaryButton
+                        }
+                        customErrorMessage = null
+                        viewModel.login(email.trim(), password, portal = "student")
+                    },
+                    isLoading = uiState is AuthState.Loading,
+                    isDark = isDark
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                // OR Divider
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    HorizontalDivider(
+                        modifier = Modifier.weight(1f),
+                        color = if (isDark) Color(0xFF334155) else Color(0xFFE2E8F0)
+                    )
+                    Text(
+                        text = "OR",
+                        color = if (isDark) Color(0xFF94A3B8) else Color(0xFF98A2B3),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.weight(1f),
+                        color = if (isDark) Color(0xFF334155) else Color(0xFFE2E8F0)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Registration card: "New to HostelCare? Create your student account"
+                AuthRegistrationCard(
+                    title = "New to HostelCare?",
+                    subtitle = "Create your student account",
+                    onClick = { navController.navigate(Routes.SIGN_UP) },
+                    isDark = isDark
+                )
             }
         }
     }
