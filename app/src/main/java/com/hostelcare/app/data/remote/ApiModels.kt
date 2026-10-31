@@ -123,6 +123,17 @@ data class ComplaintsListResponse(
     val complaints: List<NetworkComplaint>
 )
 
+data class NetworkTimeline(
+    @SerializedName(value = "_id", alternate = ["id"])
+    val id: String? = null,
+    val status: String? = null,
+    val note: String? = null,
+    val updatedBy: com.google.gson.JsonElement? = null,
+    val updatedByName: String? = null,
+    val updatedByRole: String? = null,
+    val createdAt: String? = null
+)
+
 data class NetworkComplaint(
     @SerializedName("_id") val id: String,
     val ticketId: String?,
@@ -141,31 +152,100 @@ data class NetworkComplaint(
     val assignedStaff: String?,
     val resolutionNote: String?,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val hostelName: String? = null,
+    val completionPhotoUrl: String? = null,
+    val assignmentInstructions: String? = null,
+    val workNotes: String? = null,
+    val feedbackRating: Int? = null,
+    val feedbackNote: String? = null,
+    val timeline: List<NetworkTimeline>? = null
 ) {
-    fun toLocalComplaint() = com.hostelcare.app.data.model.Complaint(
-        id = id,
-        ticketId = ticketId ?: "",
-        title = title,
-        description = description,
-        category = try { com.hostelcare.app.data.model.ComplaintCategory.valueOf(category.uppercase()) } catch (e: Exception) { com.hostelcare.app.data.model.ComplaintCategory.OTHER },
-        priority = try { com.hostelcare.app.data.model.ComplaintPriority.valueOf(priority.uppercase()) } catch (e: Exception) { com.hostelcare.app.data.model.ComplaintPriority.MEDIUM },
-        hostelBlock = hostelBlock,
-        roomNumber = roomNumber,
-        photoUri = photoUrl,
-        status = try { com.hostelcare.app.data.model.ComplaintStatus.valueOf(status.uppercase()) } catch (e: Exception) { com.hostelcare.app.data.model.ComplaintStatus.SUBMITTED },
-        createdAt = try {
-            val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
-            format.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            format.parse(createdAt)?.time ?: System.currentTimeMillis()
-        } catch (e: Exception) { System.currentTimeMillis() },
-        studentId = student,
-        assignedStaffId = assignedStaff,
-        resolutionNote = resolutionNote,
-        aiSummary = aiSummary,
-        aiStatus = aiStatus,
-        aiProvider = aiProvider
-    )
+    fun toLocalComplaint(): com.hostelcare.app.data.model.Complaint {
+        val createdMillis = parseIsoUtcMillis(createdAt)
+        val updatedMillis = parseIsoUtcMillis(updatedAt, fallback = createdMillis)
+        val mappedTimeline = timeline.orEmpty().mapIndexed { index, entry ->
+            val resolvedStatus = try {
+                com.hostelcare.app.data.model.ComplaintStatus.valueOf((entry.status ?: status).trim().uppercase())
+            } catch (_: Exception) {
+                com.hostelcare.app.data.model.ComplaintStatus.SUBMITTED
+            }
+            val (byName, byRole) = extractTimelineActor(entry)
+            com.hostelcare.app.data.model.TimelineItem(
+                id = entry.id?.takeIf { it.isNotBlank() } ?: "${id}_tl_$index",
+                remoteId = entry.id,
+                status = resolvedStatus,
+                note = entry.note ?: "",
+                updatedByName = byName,
+                updatedByRole = byRole,
+                createdAt = parseIsoUtcMillis(entry.createdAt, fallback = createdMillis)
+            )
+        }
+        return com.hostelcare.app.data.model.Complaint(
+            id = id,
+            ticketId = ticketId ?: "",
+            title = title,
+            description = description,
+            category = try { com.hostelcare.app.data.model.ComplaintCategory.valueOf(category.uppercase()) } catch (e: Exception) { com.hostelcare.app.data.model.ComplaintCategory.OTHER },
+            priority = try { com.hostelcare.app.data.model.ComplaintPriority.valueOf(priority.uppercase()) } catch (e: Exception) { com.hostelcare.app.data.model.ComplaintPriority.MEDIUM },
+            hostelBlock = hostelBlock,
+            roomNumber = roomNumber,
+            photoUri = photoUrl,
+            status = try { com.hostelcare.app.data.model.ComplaintStatus.valueOf(status.uppercase()) } catch (e: Exception) { com.hostelcare.app.data.model.ComplaintStatus.SUBMITTED },
+            createdAt = createdMillis,
+            studentId = student,
+            assignedStaffId = assignedStaff,
+            resolutionNote = resolutionNote,
+            feedbackRating = feedbackRating,
+            feedbackNote = feedbackNote,
+            aiSummary = aiSummary,
+            aiStatus = aiStatus,
+            aiProvider = aiProvider,
+            hostelName = hostelName ?: "",
+            updatedAt = updatedMillis,
+            completionPhotoUri = completionPhotoUrl,
+            assignmentInstructions = assignmentInstructions,
+            workNotes = workNotes,
+            timeline = mappedTimeline,
+            localId = id,
+            syncStatus = com.hostelcare.app.data.model.SyncStatus.SYNCED
+        )
+    }
+
+    companion object {
+        internal fun extractTimelineActor(entry: NetworkTimeline): Pair<String?, String?> {
+            if (!entry.updatedByName.isNullOrBlank() || !entry.updatedByRole.isNullOrBlank()) {
+                return entry.updatedByName to entry.updatedByRole
+            }
+            val elem = entry.updatedBy ?: return null to null
+            if (!elem.isJsonObject) return null to null
+            val obj = elem.asJsonObject
+            val name = obj.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+            val role = obj.get("role")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+            return name to role
+        }
+
+        internal fun parseIsoUtcMillis(value: String?, fallback: Long = System.currentTimeMillis()): Long {
+            if (value.isNullOrBlank()) return fallback
+            val patterns = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX"
+            )
+            for (pattern in patterns) {
+                try {
+                    val format = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                        timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    }
+                    val parsed = format.parse(value)
+                    if (parsed != null) return parsed.time
+                } catch (_: Exception) {
+                }
+            }
+            return fallback
+        }
+    }
 }
 data class AiAnalyzeRequest(
     val complaintId: String? = null,

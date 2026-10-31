@@ -46,6 +46,20 @@ enum class ComplaintStatus {
     SUBMITTED, UNDER_REVIEW, ASSIGNED, IN_PROGRESS, RESOLVED, WITHDRAWN
 }
 
+enum class SyncStatus {
+    PENDING, SYNCING, SYNCED, FAILED
+}
+
+data class TimelineItem(
+    val id: String = UUID.randomUUID().toString(),
+    val remoteId: String? = null,
+    val status: ComplaintStatus,
+    val note: String = "",
+    val updatedByName: String? = null,
+    val updatedByRole: String? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 data class Complaint(
     val id: String = UUID.randomUUID().toString(),
     val ticketId: String = "",
@@ -65,7 +79,18 @@ data class Complaint(
     val feedbackNote: String? = null,
     val aiSummary: String? = null,
     val aiStatus: String? = null,
-    val aiProvider: String? = null
+    val aiProvider: String? = null,
+    val hostelName: String = "",
+    val updatedAt: Long = createdAt,
+    val completionPhotoUri: String? = null,
+    val assignmentInstructions: String? = null,
+    val workNotes: String? = null,
+    val timeline: List<TimelineItem> = emptyList(),
+    val localId: String = id,
+    val clientRequestId: String = UUID.randomUUID().toString(),
+    val syncStatus: SyncStatus = SyncStatus.SYNCED,
+    val syncError: String? = null,
+    val lastSyncedAt: Long? = null
 )
 
 data class Staff(
