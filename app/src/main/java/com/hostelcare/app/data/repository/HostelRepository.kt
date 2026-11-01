@@ -4,8 +4,10 @@ import com.hostelcare.app.data.model.Complaint
 import com.hostelcare.app.data.model.ComplaintStatus
 import com.hostelcare.app.data.model.Notification
 import com.hostelcare.app.data.model.Staff
+import com.hostelcare.app.data.model.TimelineItem
 import com.hostelcare.app.data.model.User
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 interface HostelRepository {
     // Auth & Users
@@ -18,9 +20,12 @@ interface HostelRepository {
     suspend fun updateProfilePhoto(photoBytes: ByteArray, mimeType: String): Result<String>
     suspend fun deleteProfilePhoto(): Result<Unit>
     fun currentUserFlow(): Flow<User?>
+    fun isOfflineModeFlow(): Flow<Boolean> = flowOf(false)
 
     // Complaints
     fun getComplaintsForStudent(studentId: String): Flow<List<Complaint>>
+    fun getComplaintTimeline(id: String): Flow<List<TimelineItem>> = flowOf(emptyList())
+    fun observePendingSyncCount(studentId: String): Flow<Int> = flowOf(0)
     suspend fun refreshComplaints()
     suspend fun triggerAiAnalysis(complaintId: String, forceRetry: Boolean = false): Result<Unit>
     suspend fun fetchComplaint(id: String): Result<Complaint>
