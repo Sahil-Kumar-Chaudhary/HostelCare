@@ -3,11 +3,24 @@ package com.hostelcare.app.ui.screens.student
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hostelcare.app.ai.AiComplaintAnalyzer
-import com.hostelcare.app.data.model.*
+import com.hostelcare.app.data.model.Complaint
+import com.hostelcare.app.data.model.Notification
+import com.hostelcare.app.data.model.TimelineItem
 import com.hostelcare.app.data.remote.InAppNotificationItem
 import com.hostelcare.app.data.repository.HostelRepository
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class StudentViewModel(
     private val repository: HostelRepository,
@@ -16,8 +29,61 @@ class StudentViewModel(
 
     val currentUser = repository.currentUserFlow()
 
-    private val _complaints = MutableStateFlow<List<Complaint>>(emptyList())
-    val complaints: StateFlow<List<Complaint>> = _complaints.asStateFlow()
+    val isOfflineMode: StateFlow<Boolean> = repository.isOfflineModeFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val complaints: StateFlow<List<Complaint>> = currentUser
+        .flatMapLatest { user ->
+            if (user != null) {
+                repository.getComplaintsForStudent(user.id)
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pendingSyncCount: StateFlow<Int> = currentUser
+        .flatMapLatest { user ->
+            if (user != null) {
+                repository.observePendingSyncCount(user.id)
+            } else {
+                flowOf(0)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    private val _selectedComplaintId = MutableStateFlow<String?>(null)
+    private val _isDetailsRefreshing = MutableStateFlow(false)
+    private val _detailsError = MutableStateFlow<String?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val observedComplaint: StateFlow<Complaint?> = _selectedComplaintId
+        .flatMapLatest { id ->
+            if (id.isNullOrBlank()) flowOf(null) else repository.getComplaint(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val observedTimeline: StateFlow<List<TimelineItem>> = _selectedComplaintId
+        .flatMapLatest { id ->
+            if (id.isNullOrBlank()) flowOf(emptyList()) else repository.getComplaintTimeline(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val complaintDetailsState: StateFlow<ComplaintDetailsState> = combine(
+        observedComplaint,
+        _isDetailsRefreshing,
+        _detailsError
+    ) { cached, isRefreshing, error ->
+        when {
+            cached != null -> ComplaintDetailsState.Success(cached)
+            isRefreshing -> ComplaintDetailsState.Loading
+            error != null -> ComplaintDetailsState.Error(error)
+            else -> ComplaintDetailsState.Loading
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ComplaintDetailsState.Loading)
 
     private val _notifications = MutableStateFlow<List<Notification>>(emptyList())
     val notifications: StateFlow<List<Notification>> = _notifications.asStateFlow()
@@ -30,9 +96,12 @@ class StudentViewModel(
 
     private val _newComplaintState = MutableStateFlow<NewComplaintState>(NewComplaintState.Idle)
     val newComplaintState: StateFlow<NewComplaintState> = _newComplaintState.asStateFlow()
-    
+
     private val _draftComplaint = MutableStateFlow<Complaint?>(null)
     val draftComplaint: StateFlow<Complaint?> = _draftComplaint.asStateFlow()
+
+    private var activeSubmissionClientRequestId: String? = null
+    private var activeSubmissionLocalId: String? = null
 
     val staffList = repository.getAvailableStaff()
     var selectedPhotoBytes: ByteArray? = null
@@ -40,35 +109,51 @@ class StudentViewModel(
 
     init {
         viewModelScope.launch {
-            currentUser.collectLatest { user ->
-                if (user != null) {
-                    launch { repository.refreshComplaints() }
-                    launch {
-                        repository.getComplaintsForStudent(user.id).collect {
-                            _complaints.value = it
+            currentUser
+                .distinctUntilChangedBy { it?.id }
+                .collectLatest { user ->
+                    if (user != null) {
+                        launch { repository.refreshComplaints() }
+                        launch {
+                            repository.getNotificationsForUser(user.id).collect {
+                                _notifications.value = it
+                            }
                         }
-                    }
-                    launch {
-                        repository.getNotificationsForUser(user.id).collect {
-                            _notifications.value = it
+                        launch {
+                            loadNotifications()
                         }
-                    }
-                    launch {
-                        loadNotifications()
+                    } else {
+                        _notifications.value = emptyList()
+                        _unreadCount.value = 0
                     }
                 }
-            }
+        }
+    }
+
+    fun refreshComplaints() {
+        viewModelScope.launch {
+            repository.refreshComplaints()
         }
     }
 
     fun logout() {
         viewModelScope.launch {
             repository.logout()
+            resetComplaintState()
         }
     }
 
     fun startNewComplaint(complaint: Complaint) {
-        _draftComplaint.value = complaint
+        val stableRequestId = activeSubmissionClientRequestId ?: UUID.randomUUID().toString().also {
+            activeSubmissionClientRequestId = it
+        }
+        val stableLocalId = activeSubmissionLocalId ?: UUID.randomUUID().toString().also {
+            activeSubmissionLocalId = it
+        }
+        _draftComplaint.value = complaint.copy(
+            localId = stableLocalId,
+            clientRequestId = stableRequestId
+        )
         _newComplaintState.value = NewComplaintState.Idle
     }
 
@@ -86,7 +171,9 @@ class StudentViewModel(
                 )
                 _newComplaintState.value = NewComplaintState.AnalysisComplete(analysis)
             } else {
-                _newComplaintState.value = NewComplaintState.Error(result.exceptionOrNull()?.message ?: "AI analysis is currently unavailable. Please try again.")
+                _newComplaintState.value = NewComplaintState.Error(
+                    result.exceptionOrNull()?.message ?: "AI analysis is currently unavailable. Please try again."
+                )
             }
         }
     }
@@ -96,12 +183,15 @@ class StudentViewModel(
         viewModelScope.launch {
             _newComplaintState.value = NewComplaintState.Submitting
             val result = repository.submitComplaint(draft, selectedPhotoBytes, selectedPhotoMimeType)
-            if (result.isSuccess) { selectedPhotoBytes = null; selectedPhotoMimeType = null }
             if (result.isSuccess) {
+                selectedPhotoBytes = null
+                selectedPhotoMimeType = null
+                activeSubmissionClientRequestId = null
+                activeSubmissionLocalId = null
                 val createdComplaint = result.getOrNull()
                 if (createdComplaint != null) {
-                    _newComplaintState.value = NewComplaintState.Success(createdComplaint.id)
                     _draftComplaint.value = null
+                    _newComplaintState.value = NewComplaintState.Success(createdComplaint.id)
                     repository.refreshComplaints()
                     loadNotifications()
                     triggerAiAnalysis(createdComplaint.id)
@@ -109,53 +199,63 @@ class StudentViewModel(
                     _newComplaintState.value = NewComplaintState.Error("Submission failed")
                 }
             } else {
-                _newComplaintState.value = NewComplaintState.Error(result.exceptionOrNull()?.message ?: "Submission failed")
+                // Keep _draftComplaint and activeSubmissionClientRequestId intact so user can retry safely.
+                _newComplaintState.value = NewComplaintState.Error(
+                    result.exceptionOrNull()?.message ?: "Submission failed"
+                )
             }
         }
     }
 
-    private val _complaintDetailsState = MutableStateFlow<ComplaintDetailsState>(ComplaintDetailsState.Loading)
-    val complaintDetailsState: StateFlow<ComplaintDetailsState> = _complaintDetailsState.asStateFlow()
+    fun clearSubmissionError() {
+        if (_newComplaintState.value is NewComplaintState.Error) {
+            _newComplaintState.value = NewComplaintState.Idle
+        }
+    }
 
     fun triggerAiAnalysis(complaintId: String, forceRetry: Boolean = false) {
         viewModelScope.launch {
             val result = repository.triggerAiAnalysis(complaintId, forceRetry)
             if (result.isSuccess) {
-                // refresh details
-                fetchComplaintDetails(complaintId)
                 repository.refreshComplaints()
             }
         }
     }
 
     fun fetchComplaintDetails(id: String) {
+        _selectedComplaintId.value = id
+        _detailsError.value = null
         viewModelScope.launch {
-            _complaintDetailsState.value = ComplaintDetailsState.Loading
+            _isDetailsRefreshing.value = true
             val result = repository.fetchComplaint(id)
-            if (result.isSuccess) {
-                _complaintDetailsState.value = ComplaintDetailsState.Success(result.getOrNull()!!)
-            } else {
-                _complaintDetailsState.value = ComplaintDetailsState.Error(result.exceptionOrNull()?.message ?: "Failed to load complaint")
+            _isDetailsRefreshing.value = false
+            if (result.isFailure && observedComplaint.value == null) {
+                _detailsError.value = result.exceptionOrNull()?.message ?: "Failed to load complaint"
             }
         }
     }
 
-suspend fun refreshComplaintDetails(id: String): Boolean {
+    suspend fun refreshComplaintDetails(id: String): Boolean {
+        _selectedComplaintId.value = id
+        _detailsError.value = null
+        _isDetailsRefreshing.value = true
         val result = repository.fetchComplaint(id)
+        _isDetailsRefreshing.value = false
         if (result.isSuccess) {
-            _complaintDetailsState.value = ComplaintDetailsState.Success(result.getOrNull()!!)
             repository.refreshComplaints()
             return true
         }
         return false
     }
 
-    fun withdrawComplaint(complaintId: String, reason: String? = null, onResult: (Boolean, String?) -> Unit) {
+    fun withdrawComplaint(
+        complaintId: String,
+        reason: String? = null,
+        onResult: (Boolean, String?) -> Unit
+    ) {
         viewModelScope.launch {
             val result = repository.withdrawComplaint(complaintId, reason)
             if (result.isSuccess) {
-                val updated = result.getOrNull()!!
-                _complaintDetailsState.value = ComplaintDetailsState.Success(updated)
                 repository.refreshComplaints()
                 onResult(true, "Complaint withdrawn successfully")
             } else {
@@ -168,6 +268,8 @@ suspend fun refreshComplaintDetails(id: String): Boolean {
     fun resetComplaintState() {
         _newComplaintState.value = NewComplaintState.Idle
         _draftComplaint.value = null
+        activeSubmissionClientRequestId = null
+        activeSubmissionLocalId = null
     }
 
     fun markNotificationRead(id: String) {
@@ -203,7 +305,8 @@ suspend fun refreshComplaintDetails(id: String): Boolean {
                     if (data.notifications.isEmpty()) {
                         _notificationsState.value = StudentNotificationsUiState.Empty
                     } else {
-                        _notificationsState.value = StudentNotificationsUiState.Success(data.notifications, data.unreadCount)
+                        _notificationsState.value =
+                            StudentNotificationsUiState.Success(data.notifications, data.unreadCount)
                     }
                 } else {
                     _unreadCount.value = 0
@@ -226,7 +329,7 @@ suspend fun refreshComplaintDetails(id: String): Boolean {
     private val _updateProfileState = MutableStateFlow<UpdateProfileState>(UpdateProfileState.Idle)
     val updateProfileState: StateFlow<UpdateProfileState> = _updateProfileState.asStateFlow()
 
-        var profilePhotoBytes: ByteArray? = null
+    var profilePhotoBytes: ByteArray? = null
     var profilePhotoMimeType: String? = null
     var removeProfilePhoto: Boolean = false
 
@@ -244,7 +347,7 @@ suspend fun refreshComplaintDetails(id: String): Boolean {
     ) {
         viewModelScope.launch {
             _updateProfileState.value = UpdateProfileState.Loading
-            val current = repository.getCurrentUser()
+            val current = repository.getCurrentUser() ?: repository.getCachedUser()
             if (current == null) {
                 _updateProfileState.value = UpdateProfileState.Error("Session expired")
                 return@launch
@@ -262,7 +365,7 @@ suspend fun refreshComplaintDetails(id: String): Boolean {
                 hostelName = hostelName ?: current.hostelName
             )
             val result = repository.updateUser(updated)
-            
+
             if (result.isSuccess) {
                 var photoError: String? = null
                 if (removeProfilePhoto) {
@@ -272,11 +375,11 @@ suspend fun refreshComplaintDetails(id: String): Boolean {
                     val r = repository.updateProfilePhoto(profilePhotoBytes!!, profilePhotoMimeType!!)
                     if (r.isFailure) photoError = r.exceptionOrNull()?.message
                 }
-                
+
                 profilePhotoBytes = null
                 profilePhotoMimeType = null
                 removeProfilePhoto = false
-                
+
                 if (photoError == null) {
                     _updateProfileState.value = UpdateProfileState.Success
                 } else {
@@ -332,6 +435,7 @@ sealed class NewComplaintState {
     data class Success(val complaintId: String) : NewComplaintState()
     data class Error(val message: String) : NewComplaintState()
 }
+
 sealed class ComplaintDetailsState {
     object Loading : ComplaintDetailsState()
     data class Success(val complaint: com.hostelcare.app.data.model.Complaint) : ComplaintDetailsState()
