@@ -56,6 +56,8 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
     val viewModel: StudentViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val accentBlue = if (isDark) Color(0xFF60A5FA) else StudentPrimaryBlue
 
     var selectedTab by remember { mutableStateOf("all") } // "all" or "unread"
 
@@ -72,7 +74,7 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -88,6 +90,7 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Notifications",
                             fontSize = 20.sp,
@@ -100,7 +103,7 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                         Icon(
                             imageVector = Icons.Default.DoneAll,
                             contentDescription = "Mark all read",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = accentBlue
                         )
                     }
                 }
@@ -135,8 +138,11 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                 val isAllSelected = selectedTab == "all"
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isAllSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, if (isAllSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                    color = if (isAllSelected) StudentPrimaryBlue else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isAllSelected) StudentPrimaryBlue else MaterialTheme.colorScheme.outlineVariant
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .clickable { selectedTab = "all" }
@@ -147,7 +153,7 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                     ) {
                         Text(
                             text = "All ($allCount)",
-                            color = if (isAllSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isAllSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -157,8 +163,11 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                 val isUnreadSelected = selectedTab == "unread"
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isUnreadSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, if (isUnreadSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                    color = if (isUnreadSelected) StudentPrimaryBlue else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isUnreadSelected) StudentPrimaryBlue else MaterialTheme.colorScheme.outlineVariant
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .clickable { selectedTab = "unread" }
@@ -169,7 +178,7 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                     ) {
                         Text(
                             text = "Unread ($unreadTabCount)",
-                            color = if (isUnreadSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isUnreadSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             fontWeight = if (isUnreadSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -186,37 +195,43 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        CircularProgressIndicator(color = accentBlue)
                     }
                 }
                 is StudentNotificationsUiState.Empty -> {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Spacer(modifier = Modifier.height(24.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.NotificationsOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(64.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
+                            NotificationEmptyIllustration(size = 115.dp, isDark = isDark)
+                            Spacer(modifier = Modifier.height(18.dp))
                             Text(
-                                "No notifications yet",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "No notifications yet",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                "You'll see complaint updates and important hostel announcements here.",
+                                text = "You'll see complaint updates and\nimportant hostel announcements here.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 14.sp,
+                                fontSize = 13.sp,
                                 textAlign = TextAlign.Center,
-                                lineHeight = 20.sp
+                                lineHeight = 19.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(24.dp))
+                        Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                            StudentInfoNoticeCard(
+                                title = "Stay Updated",
+                                subtitle = "Get real-time updates on your complaints, maintenance, and hostel announcements.",
+                                icon = Icons.Default.Notifications
                             )
                         }
                     }
@@ -229,9 +244,12 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(text = state.message, color = DangerRed, fontSize = 14.sp)
+                            Text(text = state.message, color = DangerRed, fontSize = 14.sp, textAlign = TextAlign.Center)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Button(onClick = { viewModel.loadNotifications() }) {
+                            Button(
+                                onClick = { viewModel.loadNotifications() },
+                                colors = ButtonDefaults.buttonColors(containerColor = StudentPrimaryBlue)
+                            ) {
                                 Text("Retry")
                             }
                         }
@@ -245,17 +263,41 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                     }
 
                     if (filtered.isEmpty()) {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = if (selectedTab == "unread") "No unread notifications." else "No notifications.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 14.sp
-                            )
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                NotificationEmptyIllustration(size = 115.dp, isDark = isDark)
+                                Spacer(modifier = Modifier.height(18.dp))
+                                Text(
+                                    text = if (selectedTab == "unread") "No unread notifications" else "No notifications yet",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = if (selectedTab == "unread") "You've read all your hostel notifications." else "You'll see complaint updates and\nimportant hostel announcements here.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 19.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                                StudentInfoNoticeCard(
+                                    title = "Stay Updated",
+                                    subtitle = "Get real-time updates on your complaints, maintenance, and hostel announcements.",
+                                    icon = Icons.Default.Notifications
+                                )
+                            }
                         }
                     } else {
                         LazyColumn(
@@ -276,6 +318,15 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                                     }
                                 )
                             }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                StudentInfoNoticeCard(
+                                    title = "Stay Updated",
+                                    subtitle = "Get real-time updates on your complaints, maintenance, and hostel announcements.",
+                                    icon = Icons.Default.Notifications
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
                         }
                     }
                 }
@@ -289,14 +340,16 @@ fun StudentNotificationCard(
     item: com.hostelcare.app.data.remote.InAppNotificationItem,
     onClick: () -> Unit
 ) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val dotColor = if (isDark) Color(0xFF60A5FA) else StudentPrimaryBlue
     val (icon, iconTint, iconBg) = getStudentNotificationVisuals(item.type, item.title)
     val timeAgo = formatStudentTimeAgo(item.createdAt)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 0.5.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -304,7 +357,7 @@ fun StudentNotificationCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.Top
         ) {
             Box(
@@ -322,7 +375,7 @@ fun StudentNotificationCard(
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -334,33 +387,35 @@ fun StudentNotificationCard(
                         text = item.title,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
                     )
                     if (!item.isRead) {
+                        Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFEF4444))
+                                .background(dotColor)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
                 Text(
                     text = item.message,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
+                    lineHeight = 17.sp
                 )
 
                 if (timeAgo.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                     Text(
                         text = timeAgo,
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                 }
             }
@@ -431,18 +486,37 @@ fun UriImage(
     var hasError by remember(uriStr) { mutableStateOf(false) }
     
     LaunchedEffect(uriStr) {
-        if (uriStr.isNotEmpty()) {
+        bitmap = null
+        hasError = false
+        if (uriStr.isNotBlank()) {
             try {
-                val androidBitmap = if (uriStr.startsWith("data:image")) {
-                    val base64 = uriStr.substringAfter("base64,")
-                    val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
-                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                } else {
-                    val uri = android.net.Uri.parse(uriStr)
-                    val inputStream = context.contentResolver.openInputStream(uri)
-                    val decoded = android.graphics.BitmapFactory.decodeStream(inputStream)
-                    inputStream?.close()
-                    decoded
+                val androidBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val trimmed = uriStr.trim()
+                    when {
+                        trimmed.startsWith("data:image", ignoreCase = true) -> {
+                            val base64 = trimmed.substringAfter("base64,", "")
+                            if (base64.isEmpty()) null else {
+                                val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            }
+                        }
+                        trimmed.startsWith("/") || trimmed.startsWith("file://") -> {
+                            val path = trimmed.removePrefix("file://")
+                            val file = java.io.File(path)
+                            if (file.isFile) android.graphics.BitmapFactory.decodeFile(file.absolutePath) else null
+                        }
+                        trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> {
+                            java.net.URL(trimmed).openStream().use { stream ->
+                                android.graphics.BitmapFactory.decodeStream(stream)
+                            }
+                        }
+                        else -> {
+                            val uri = android.net.Uri.parse(trimmed)
+                            context.contentResolver.openInputStream(uri)?.use { stream ->
+                                android.graphics.BitmapFactory.decodeStream(stream)
+                            }
+                        }
+                    }
                 }
                 if (androidBitmap != null) {
                     bitmap = androidBitmap.asImageBitmap()
@@ -450,12 +524,8 @@ fun UriImage(
                     hasError = true
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
                 hasError = true
             }
-        } else {
-            bitmap = null
-            hasError = false
         }
     }
     
@@ -480,7 +550,10 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
     val viewModel: StudentViewModel = viewModel(factory = factory)
     val user by viewModel.currentUser.collectAsStateWithLifecycle(null)
     val updateState by viewModel.updateProfileState.collectAsStateWithLifecycle()
+    val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
     val isDarkMode by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val dialogIconBg = if (isDarkMode) Color(0xFF1E3A8A).copy(alpha = 0.35f) else Color(0xFFEFF6FF)
+    val accentBlue = if (isDarkMode) Color(0xFF60A5FA) else StudentPrimaryBlue
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -493,6 +566,11 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
     var showPhotoOptionsDialog by remember { mutableStateOf(false) }
+    var showOptionsMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadNotifications()
+    }
 
     LaunchedEffect(updateState) {
         if (updateState is UpdateProfileState.Success) {
@@ -629,10 +707,10 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(36.dp).background(Color(0xFFEFF6FF), RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(36.dp).background(dialogIconBg, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.School, null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.School, null, tint = accentBlue, modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text("College Details", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -645,7 +723,7 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
                     val yr = u.currentYear.ifEmpty { "Not Specified" }
                     val sem = if (u.semester.isNotBlank()) " (Sem ${u.semester})" else ""
                     InfoItem(label = "Academic Year", value = "$yr$sem")
-                    InfoItem(label = "Student ID", value = u.studentId.ifEmpty { "STU-XXXX" })
+                    InfoItem(label = "Student ID", value = u.studentId.ifEmpty { "Not Assigned" })
                 }
             },
             confirmButton = {
@@ -654,7 +732,7 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
                         showCollegeDetailsDialog = false
                         navController.navigate(Routes.EDIT_PROFILE)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = StudentPrimaryBlue),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Edit Details")
@@ -677,10 +755,10 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(36.dp).background(Color(0xFFEFF6FF), RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(36.dp).background(dialogIconBg, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Apartment, null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Apartment, null, tint = accentBlue, modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text("Hostel Details", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -700,7 +778,7 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
                         showHostelDetailsDialog = false
                         navController.navigate(Routes.EDIT_PROFILE)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = StudentPrimaryBlue),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Edit Details")
@@ -722,10 +800,10 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(36.dp).background(Color(0xFFEFF6FF), RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(36.dp).background(dialogIconBg, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Translate, null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Translate, null, tint = accentBlue, modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text("Language", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -734,18 +812,18 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+                        colors = CardDefaults.cardColors(containerColor = dialogIconBg),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("English", fontWeight = FontWeight.Bold, color = PrimaryBlue, modifier = Modifier.weight(1f))
-                            Icon(Icons.Default.Check, null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                            Text("English", fontWeight = FontWeight.Bold, color = accentBlue, modifier = Modifier.weight(1f))
+                            Icon(Icons.Default.Check, null, tint = accentBlue, modifier = Modifier.size(20.dp))
                         }
                     }
-                    listOf("Hindi (à¤¹à¤¿à¤‚à¤¦à¥€)", "Spanish (EspaÃ±ol)", "French (FranÃ§ais)").forEach { lang ->
+                    listOf("Hindi (हिन्दी)", "Spanish (Español)", "French (Français)").forEach { lang ->
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                             shape = RoundedCornerShape(10.dp)
@@ -769,7 +847,7 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             confirmButton = {
                 Button(
                     onClick = { showLanguageDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = StudentPrimaryBlue),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Done")
@@ -786,10 +864,10 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(36.dp).background(Color(0xFFEFF6FF), RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(36.dp).background(dialogIconBg, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Description, null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Description, null, tint = accentBlue, modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text("Privacy Policy", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -826,7 +904,7 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             confirmButton = {
                 Button(
                     onClick = { showPrivacyPolicyDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = StudentPrimaryBlue),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Close")
@@ -843,10 +921,10 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(36.dp).background(Color(0xFFEFF6FF), RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(36.dp).background(dialogIconBg, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.VerifiedUser, null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.VerifiedUser, null, tint = accentBlue, modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text("Terms & Resident Code", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -879,7 +957,7 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
             confirmButton = {
                 Button(
                     onClick = { showTermsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = StudentPrimaryBlue),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("I Understand")
@@ -892,35 +970,85 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = { StudentBottomNavigation(navController, Routes.PROFILE) },
+        bottomBar = {
+            StudentBottomNavigation(
+                navController = navController,
+                currentRoute = Routes.PROFILE,
+                unreadNotificationCount = unreadCount
+            )
+        },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        HostelCareLogo(size = 40.dp)
-                        Spacer(modifier = Modifier.width(12.dp))
+                        HostelCareLogo(size = 38.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("HOSTEL", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, letterSpacing = 1.sp)
-                                Text("CARE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue, letterSpacing = 1.sp)
+                                Text(
+                                    "HOSTEL",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    letterSpacing = 1.sp
+                                )
+                                Text(
+                                    "CARE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentBlue,
+                                    letterSpacing = 1.sp
+                                )
                             }
-                            Text("Profile", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                            Text(
+                                "Profile",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
                         }
                     }
                 },
                 actions = {
-                    IconButton(onClick = { /* filter/actions */ }) {
-                        Icon(Icons.Default.Tune, contentDescription = "Options", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .size(36.dp)
-                            .background(PrimaryBlue, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Box {
+                        IconButton(onClick = { showOptionsMenu = true }) {
+                            Icon(
+                                Icons.Default.Tune,
+                                contentDescription = "Options",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOptionsMenu,
+                            onDismissRequest = { showOptionsMenu = false },
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Edit Profile", color = MaterialTheme.colorScheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Default.Edit, null, tint = accentBlue) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    navController.navigate(Routes.EDIT_PROFILE)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Language", color = MaterialTheme.colorScheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Default.Translate, null, tint = accentBlue) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    showLanguageDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Terms & Resident Code", color = MaterialTheme.colorScheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Default.VerifiedUser, null, tint = accentBlue) },
+                                onClick = {
+                                    showOptionsMenu = false
+                                    showTermsDialog = true
+                                }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -929,208 +1057,315 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
     ) { padding ->
         if (user == null) {
             Box(modifier = Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = PrimaryBlue)
+                CircularProgressIndicator(color = accentBlue)
             }
         } else {
             val u = user!!
+            val profileSubInfo = buildList {
+                if (u.studentId.isNotBlank()) add(u.studentId)
+                val roomLoc = buildList {
+                    if (u.hostelBlock.isNotBlank()) add("Block ${u.hostelBlock}")
+                    if (u.roomNumber.isNotBlank()) add("Room ${u.roomNumber}")
+                }.joinToString(" • ")
+                if (roomLoc.isNotBlank()) add(roomLoc)
+            }.joinToString("  •  ")
+
             LazyColumn(
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header: Avatar, Name, Student ID
+                // Header: Avatar, Name, Student ID & Room Number, Student Role Pill
                 item {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier.size(104.dp),
-                            contentAlignment = Alignment.Center
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        StudentTopWaveAccent(height = 120.dp, isDark = isDarkMode)
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp)
                         ) {
                             Box(
-                                modifier = Modifier
-                                    .size(104.dp)
-                                    .background(Color(0xFFE2E8F0), CircleShape)
-                                    .clickable {
-                                        if (u.profilePhotoUri.isNullOrEmpty()) {
-                                            photoPickerLauncher.launch(
-                                                androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        } else {
-                                            showPhotoOptionsDialog = true
-                                        }
-                                    },
+                                modifier = Modifier.size(96.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (!u.profilePhotoUri.isNullOrEmpty()) {
-                                    UriImage(u.profilePhotoUri!!, modifier = Modifier.fillMaxSize())
-                                } else {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(60.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(96.dp)
+                                        .background(
+                                            if (isDarkMode) Color(0xFF1E293B) else Color(0xFFE0E7FF),
+                                            CircleShape
+                                        )
+                                        .clickable {
+                                            if (u.profilePhotoUri.isNullOrEmpty()) {
+                                                photoPickerLauncher.launch(
+                                                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            } else {
+                                                showPhotoOptionsDialog = true
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!u.profilePhotoUri.isNullOrEmpty()) {
+                                        UriImage(u.profilePhotoUri!!, modifier = Modifier.fillMaxSize())
+                                    } else {
+                                        Icon(
+                                            Icons.Default.Person,
+                                            contentDescription = null,
+                                            tint = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF475569),
+                                            modifier = Modifier.size(54.dp)
+                                        )
+                                    }
+                                }
+
+                                // Camera badge overlapping bottom-right
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(30.dp)
+                                        .background(StudentPrimaryBlue, CircleShape)
+                                        .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                        .clickable {
+                                            if (u.profilePhotoUri.isNullOrEmpty()) {
+                                                photoPickerLauncher.launch(
+                                                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            } else {
+                                                showPhotoOptionsDialog = true
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.CameraAlt,
+                                        contentDescription = "Change photo",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
                                 }
                             }
-                            // Camera badge overlapping bottom-right
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .size(34.dp)
-                                    .background(PrimaryBlue, CircleShape)
-                                    .border(2.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                                    .clickable {
-                                        if (u.profilePhotoUri.isNullOrEmpty()) {
-                                            photoPickerLauncher.launch(
-                                                androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        } else {
-                                            showPhotoOptionsDialog = true
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.CameraAlt, contentDescription = "Change photo", tint = Color.White, modifier = Modifier.size(17.dp))
-                            }
-                        }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            u.name.ifEmpty { "Sahil Kumar Chaudhary" },
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            u.studentId.ifEmpty { "12305507" },
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                // Section 1: MY DETAILS
-                item {
-                    ProfileSectionCard(
-                        icon = Icons.Default.Person,
-                        title = "MY DETAILS",
-                        subtitle = "View and manage your personal, college and hostel information."
-                    ) {
-                        ProfileNavigationRow(
-                            icon = Icons.Default.Person,
-                            title = "Personal details",
-                            subtitle = "Name, email and phone",
-                            onClick = { navController.navigate(Routes.EDIT_PROFILE) }
-                        )
-                        ProfileNavigationRow(
-                            icon = Icons.Default.School,
-                            title = "College details",
-                            subtitle = "University, course and academic year",
-                            onClick = { showCollegeDetailsDialog = true }
-                        )
-                        ProfileNavigationRow(
-                            icon = Icons.Default.Apartment,
-                            title = "Hostel details",
-                            subtitle = "Hostel, block and room number",
-                            showDivider = false,
-                            onClick = { showHostelDetailsDialog = true }
-                        )
-                    }
-                }
+                            Text(
+                                text = u.name.ifBlank { "Student" },
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Center
+                            )
 
-                // Section 2: APP PREFERENCES
-                item {
-                    ProfileSectionCard(
-                        icon = Icons.Default.Settings,
-                        title = "APP PREFERENCES",
-                        subtitle = "Customize your app experience."
-                    ) {
-                        ProfileNavigationRow(
-                            icon = Icons.Default.DarkMode,
-                            title = "Appearance",
-                            subtitle = "Light or dark theme",
-                            onClick = { ThemeManager.setDarkMode(context, !isDarkMode) },
-                            trailingContent = {
-                                Switch(
-                                    checked = isDarkMode,
-                                    onCheckedChange = { checked ->
-                                        ThemeManager.setDarkMode(context, checked)
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = PrimaryBlue,
-                                        uncheckedThumbColor = Color.White,
-                                        uncheckedTrackColor = Color(0xFFCBD5E1)
-                                    )
+                            if (profileSubInfo.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = profileSubInfo,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
                                 )
                             }
-                        )
-                        ProfileNavigationRow(
-                            icon = Icons.Default.Translate,
-                            title = "Language",
-                            subtitle = "Choose app language",
-                            showDivider = false,
-                            onClick = { showLanguageDialog = true },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "English",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Role Pill Badge: Student
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isDarkMode) Color(0xFF1E3A8A).copy(alpha = 0.4f) else Color(0xFFEFF6FF),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isDarkMode) Color(0xFF1E3A8A) else Color(0xFFDBEAFE)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Icon(
-                                        Icons.Default.ChevronRight,
+                                        imageVector = Icons.Default.School,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(20.dp)
+                                        tint = accentBlue,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Student",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accentBlue
                                     )
                                 }
                             }
-                        )
+                        }
                     }
                 }
 
-                // Section 3: ACCOUNT & SUPPORT
+                // Section 1: My Information
                 item {
-                    ProfileSectionCard(
-                        icon = Icons.Default.Shield,
-                        title = "ACCOUNT & SUPPORT",
-                        subtitle = "Manage your account and get help."
-                    ) {
-                        ProfileNavigationRow(
-                            icon = Icons.Default.Lock,
-                            title = "Change password",
-                            subtitle = "Update your account password",
-                            onClick = { navController.navigate(Routes.CHANGE_PASSWORD) }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "My Information",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
                         )
-                        ProfileNavigationRow(
-                            icon = Icons.Default.Description,
-                            title = "Privacy policy",
-                            subtitle = "How your information is used",
-                            onClick = { showPrivacyPolicyDialog = true }
-                        )
-                        ProfileNavigationRow(
-                            icon = Icons.Default.VerifiedUser,
-                            title = "Terms & resident code",
-                            subtitle = "Review app and hostel rules",
-                            showDivider = false,
-                            onClick = { showTermsDialog = true }
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shadowElevation = 0.5.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                ModernProfileRow(
+                                    icon = Icons.Default.Person,
+                                    title = "Personal Details",
+                                    subtitle = "Name, email and phone",
+                                    onClick = { navController.navigate(Routes.EDIT_PROFILE) },
+                                    showDivider = true
+                                )
+                                ModernProfileRow(
+                                    icon = Icons.Default.School,
+                                    title = "College Details",
+                                    subtitle = "University, course and academic year",
+                                    onClick = { showCollegeDetailsDialog = true },
+                                    showDivider = true
+                                )
+                                ModernProfileRow(
+                                    icon = Icons.Default.Apartment,
+                                    title = "Hostel Details",
+                                    subtitle = "Hostel, block and room number",
+                                    onClick = { showHostelDetailsDialog = true },
+                                    showDivider = false
+                                )
+                            }
+                        }
                     }
                 }
 
-                // Log out Danger Button
+                // Section 2: App Preferences
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "App Preferences",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shadowElevation = 0.5.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                ModernProfileRow(
+                                    icon = Icons.Default.DarkMode,
+                                    title = "Appearance",
+                                    subtitle = "Light, dark or system theme",
+                                    onClick = { ThemeManager.setDarkMode(context, !isDarkMode) },
+                                    trailingContent = {
+                                        Switch(
+                                            checked = isDarkMode,
+                                            onCheckedChange = { checked ->
+                                                ThemeManager.setDarkMode(context, checked)
+                                            },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.White,
+                                                checkedTrackColor = StudentPrimaryBlue,
+                                                uncheckedThumbColor = Color.White,
+                                                uncheckedTrackColor = Color(0xFFCBD5E1)
+                                            )
+                                        )
+                                    },
+                                    showDivider = true
+                                )
+                                ModernProfileRow(
+                                    icon = Icons.Default.Notifications,
+                                    title = "Notifications",
+                                    subtitle = "Manage notification settings",
+                                    onClick = { navController.navigate(Routes.NOTIFICATIONS) },
+                                    showDivider = true
+                                )
+                                ModernProfileRow(
+                                    icon = Icons.Default.Translate,
+                                    title = "Language",
+                                    subtitle = "English",
+                                    onClick = { showLanguageDialog = true },
+                                    showDivider = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Section 3: Security & Support
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Security",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shadowElevation = 0.5.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                ModernProfileRow(
+                                    icon = Icons.Default.Lock,
+                                    title = "Change Password",
+                                    subtitle = "Update your account password",
+                                    onClick = { navController.navigate(Routes.CHANGE_PASSWORD) },
+                                    showDivider = true
+                                )
+                                ModernProfileRow(
+                                    icon = Icons.Default.Description,
+                                    title = "Privacy Policy",
+                                    subtitle = "How your information is used",
+                                    onClick = { showPrivacyPolicyDialog = true },
+                                    showDivider = true
+                                )
+                                ModernProfileRow(
+                                    icon = Icons.Default.VerifiedUser,
+                                    title = "Terms & Resident Code",
+                                    subtitle = "Review app and hostel rules",
+                                    onClick = { showTermsDialog = true },
+                                    showDivider = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Log out Button
                 item {
                     Button(
                         onClick = { showLogoutDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
                             contentColor = DangerRed
                         ),
                         border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.35f))
@@ -1139,12 +1374,12 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
                             Icons.AutoMirrored.Filled.Logout,
                             contentDescription = null,
                             tint = DangerRed,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             "Log out",
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = DangerRed
                         )
@@ -1154,12 +1389,13 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
                 // Version Footer
                 item {
                     Text(
-                        "HostelCare â€¢ Version 1.0.0",
+                        "HostelCare • Version 1.0.0",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
@@ -1167,65 +1403,7 @@ fun ProfileScreen(navController: NavController, app: HostelCareApp) {
 }
 
 @Composable
-fun ProfileSectionCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .background(Color(0xFFEFF6FF), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = PrimaryBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        subtitle,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                thickness = 1.dp
-            )
-            content()
-        }
-    }
-}
-
-@Composable
-fun ProfileNavigationRow(
+fun ModernProfileRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
@@ -1233,39 +1411,43 @@ fun ProfileNavigationRow(
     showDivider: Boolean = true,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val iconBg = if (isDark) Color(0xFF1E3A8A).copy(alpha = 0.35f) else Color(0xFFEFF6FF)
+    val iconColor = if (isDark) Color(0xFF60A5FA) else StudentPrimaryBlue
+
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(Color(0xFFEFF6FF), RoundedCornerShape(10.dp)),
+                    .background(iconBg, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = PrimaryBlue,
-                    modifier = Modifier.size(22.dp)
+                    tint = iconColor,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    title,
-                    fontSize = 15.sp,
+                    text = title,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    subtitle,
+                    text = subtitle,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1275,16 +1457,16 @@ fun ProfileNavigationRow(
                 Icon(
                     Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(20.dp)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
         if (showDivider) {
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                thickness = 1.dp,
-                modifier = Modifier.padding(start = 54.dp)
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                thickness = 0.8.dp,
+                modifier = Modifier.padding(start = 68.dp, end = 14.dp)
             )
         }
     }

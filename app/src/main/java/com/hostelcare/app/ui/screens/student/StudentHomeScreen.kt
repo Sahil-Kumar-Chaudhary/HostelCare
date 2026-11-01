@@ -4,14 +4,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,6 +52,12 @@ import com.hostelcare.app.ui.components.StudentBottomNavigation
 import com.hostelcare.app.ui.components.HostelCareLogo
 import com.hostelcare.app.ui.navigation.Routes
 import com.hostelcare.app.ui.screens.auth.CustomTextField
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import com.hostelcare.app.R
 import com.hostelcare.app.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,12 +71,20 @@ fun StudentHomeScreen(navController: NavController, app: HostelCareApp) {
     val user by viewModel.currentUser.collectAsStateWithLifecycle(null)
     val complaints by viewModel.complaints.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
+    val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
+    var showGuidelinesDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(user?.id) {
+        if (user != null) {
+            viewModel.refreshComplaints()
+        }
         viewModel.loadNotifications()
     }
     
-    val activeCount = complaints.count { it.status == ComplaintStatus.IN_PROGRESS || it.status == ComplaintStatus.ASSIGNED || it.status == ComplaintStatus.UNDER_REVIEW }
+    val activeCount = complaints.count { 
+        it.status == ComplaintStatus.IN_PROGRESS || it.status == ComplaintStatus.ASSIGNED || it.status == ComplaintStatus.UNDER_REVIEW 
+    }
     val pendingCount = complaints.count { it.status == ComplaintStatus.SUBMITTED }
     val resolvedCount = complaints.count { it.status == ComplaintStatus.RESOLVED }
 
@@ -79,197 +97,593 @@ fun StudentHomeScreen(navController: NavController, app: HostelCareApp) {
         }
     }
 
-    Scaffold(
-        bottomBar = { StudentBottomNavigation(navController, Routes.STUDENT_HOME, unreadNotificationCount = unreadCount) },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
-        Column(modifier = Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                HostelCareLogo(size = 40.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text("HostelCare", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    Text("Student Portal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val accentBlue = if (isDark) Color(0xFF60A5FA) else StudentPrimaryBlue
+    val mutedText = if (isDark) TextMutedDark else StudentSecondaryText
+    val context = LocalContext.current
+    val firstName = user?.name?.trim()?.split(" ")?.firstOrNull()?.takeIf { it.isNotBlank() }
+    val greetingText = if (firstName != null) "$greeting, $firstName" else greeting
+
+    if (showGuidelinesDialog) {
+        AlertDialog(
+            onDismissRequest = { showGuidelinesDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(
+                                if (isDark) Color(0xFF271A42) else Color(0xFFF5F3FF),
+                                RoundedCornerShape(8.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        "Hostel Guidelines",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                IconButton(onClick = { navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true } }) {
-                    BadgedBox(
-                        badge = {
-                            if (unreadCount > 0) {
-                                Badge(
-                                    containerColor = Color(0xFFEF4444),
-                                    contentColor = Color.White
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Essential rules for living in HostelCare residences:",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "• Quiet hours are enforced between 10:00 PM and 6:00 AM daily.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "• Maintenance requests must be submitted through this app with room details.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "• For electrical or plumbing emergencies, notify the warden immediately.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "• Keep common areas, corridors, and washroom facilities clean.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showGuidelinesDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = StudentPrimaryBlue),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("Got it")
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
+
+    Scaffold(
+        bottomBar = { 
+            StudentBottomNavigation(
+                navController = navController, 
+                currentRoute = Routes.STUDENT_HOME, 
+                unreadNotificationCount = unreadCount
+            ) 
+        },
+        containerColor = if (isDark) MaterialTheme.colorScheme.background else StudentLightBg
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .background(if (isDark) MaterialTheme.colorScheme.background else StudentLightBg)
+        ) {
+            // Background wave accent at top
+            StudentTopWaveAccent(modifier = Modifier.align(Alignment.TopCenter))
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Header: Logo + Title + Notification bell
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    HostelCareLogo(
+                        size = 38.dp,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Hostel",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color.White else StudentDarkNavy
+                            )
+                            Text(
+                                text = "Care",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accentBlue
+                            )
+                        }
+                        Text(
+                            text = "Student Portal",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = mutedText
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    IconButton(
+                        onClick = { 
+                            navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true } 
+                        }
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (unreadCount > 0) {
+                                    Badge(
+                                        containerColor = Color(0xFFEF4444),
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsNone,
+                                contentDescription = "Notifications",
+                                tint = if (isDark) Color.White else StudentDarkNavy,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Greeting Section
+                    item {
+                        Column {
+                            Text(
+                                text = "$greetingText \uD83D\uDC4B",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color.White else StudentDarkNavy
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Need something fixed in your room?",
+                                fontSize = 13.sp,
+                                color = mutedText
+                            )
+                        }
+                    }
+
+                    if (isOfflineMode) {
+                        item {
+                            OfflineReadOnlyBanner()
+                        }
+                    }
+
+                    // Report Hostel Issue Banner
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 156.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                Color(0xFF1455D9),
+                                                Color(0xFF2563EB),
+                                                Color(0xFF3B82F6)
+                                            ),
+                                            start = Offset.Zero,
+                                            end = Offset.Infinite
+                                        )
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    // Left Column: Text & Pill Button
+                                    Column(
+                                        modifier = Modifier.weight(1.2f),
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = "Report\nHostel Issue",
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            lineHeight = 23.sp
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "Raise a complaint and\ntrack it easily.",
+                                            fontSize = 12.sp,
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            lineHeight = 16.sp
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(20.dp),
+                                            color = Color.White,
+                                            shadowElevation = 2.dp,
+                                            modifier = Modifier.clickable {
+                                                navController.navigate(Routes.NEW_COMPLAINT)
+                                            }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = null,
+                                                    tint = StudentPrimaryBlue,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "Report a Problem",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = StudentPrimaryBlue
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                    contentDescription = null,
+                                                    tint = StudentPrimaryBlue,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Right Column: Building Graphic
+                                    Box(
+                                        modifier = Modifier.weight(0.9f),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.hostel_splash_building),
+                                            contentDescription = "Hostel Building",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(125.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Complaint Statistics (3 Cards: Active, Pending, Resolved)
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StudentStatCard(
+                                label = "Active",
+                                value = activeCount.toString(),
+                                icon = Icons.Default.Description,
+                                iconTint = accentBlue,
+                                iconBg = if (isDark) Color(0xFF1E3A8A) else Color(0xFFEFF6FF),
+                                modifier = Modifier.weight(1f)
+                            )
+                            StudentStatCard(
+                                label = "Pending",
+                                value = pendingCount.toString(),
+                                icon = Icons.Default.Schedule,
+                                iconTint = if (isDark) Color(0xFFFBBF24) else StudentWarningAmber,
+                                iconBg = if (isDark) Color(0xFF78350F) else Color(0xFFFFFBEB),
+                                modifier = Modifier.weight(1f)
+                            )
+                            StudentStatCard(
+                                label = "Resolved",
+                                value = resolvedCount.toString(),
+                                icon = Icons.Default.CheckCircle,
+                                iconTint = if (isDark) Color(0xFF34D399) else StudentSuccessGreen,
+                                iconBg = if (isDark) Color(0xFF064E3B) else Color(0xFFF0FDF4),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // My Complaints Header Row
+                    item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "My Complaints",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color.White else StudentDarkNavy
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Row(
+                                modifier = Modifier.clickable { 
+                                    navController.navigate(Routes.MY_COMPLAINTS) {
+                                        popUpTo(Routes.STUDENT_HOME) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "View All",
+                                    color = accentBlue,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = accentBlue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // My Complaints Content (Empty State or List)
+                    if (complaints.isEmpty()) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 24.dp, horizontal = 16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    ComplaintEmptyIllustration(size = 90.dp)
+                                    Spacer(modifier = Modifier.height(10.dp))
                                     Text(
-                                        text = if (unreadCount > 99) "99+" else unreadCount.toString(),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
+                                        text = "No complaints yet",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color.White else StudentDarkNavy
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Raise your first complaint to get started.",
+                                        fontSize = 12.sp,
+                                        color = mutedText,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = "Notifications",
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(24.dp)
+                    } else {
+                        items(complaints.take(3), key = { it.id }) { c ->
+                            ModernComplaintCard(
+                                complaint = c,
+                                onClick = { navController.navigate(Routes.complaintDetails(c.id)) }
+                            )
+                        }
+                    }
+
+                    // Quick Actions Header Row
+                    item {
+                        Text(
+                            text = "Quick Actions",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) Color.White else StudentDarkNavy
                         )
                     }
-                }
 
-            }
-            
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text("$greeting, ${user?.name?.split(" ")?.firstOrNull() ?: "Student"}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Need something fixed in your room?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
-                    Button(
-                        onClick = { navController.navigate(Routes.NEW_COMPLAINT) },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                    ) {
-                        Icon(Icons.Default.Add, null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Report a Problem", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null)
-                    }
-                    
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StatCard("Active", activeCount.toString(), Icons.Default.Description, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                        StatCard("Pending", pendingCount.toString(), Icons.Default.Schedule, WarningOrange.copy(alpha = 0.15f), WarningOrange, Modifier.weight(1f))
-                        StatCard("Resolved", resolvedCount.toString(), Icons.Default.CheckCircle, SuccessGreen.copy(alpha = 0.15f), SuccessGreen, Modifier.weight(1f))
-                    }
-                    
-                    Spacer(modifier = Modifier.height(32.dp))
-                    
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("My Complaints", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                        Spacer(modifier = Modifier.weight(1f))
-                        Row(modifier = Modifier.clickable { navController.navigate(Routes.MY_COMPLAINTS) }, verticalAlignment = Alignment.CenterVertically) {
-                            Text("View all", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-                
-                items(complaints.take(3)) { c ->
-                    val (icon, bg, fg) = when(c.status) {
-                        ComplaintStatus.RESOLVED -> Triple(Icons.Default.Build, SuccessGreen.copy(alpha = 0.15f), SuccessGreen)
-                        ComplaintStatus.SUBMITTED -> Triple(Icons.Default.Wifi, WarningOrange.copy(alpha = 0.15f), WarningOrange)
-                        ComplaintStatus.WITHDRAWN -> Triple(Icons.Default.Cancel, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-                        else -> Triple(Icons.Default.WaterDrop, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
-                    }
-                    val dateStr = SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(c.createdAt))
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clickable { navController.navigate(Routes.complaintDetails(c.id)) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
-                    ) {
-                        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(40.dp).background(bg, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(c.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text("Room ${c.roomNumber} • ${c.category.name}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                Box(modifier = Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    Text(c.status.name, color = fg, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    // Quick Actions Row (3 Cards: Report Problem, Hostel Guidelines, Contact Warden)
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StudentQuickActionCard(
+                                title = "Report\nProblem",
+                                icon = Icons.Default.Build,
+                                cardBg = if (isDark) Color(0xFF162544) else Color(0xFFEFF6FF),
+                                tintColor = accentBlue,
+                                modifier = Modifier.weight(1f),
+                                onClick = { navController.navigate(Routes.NEW_COMPLAINT) }
+                            )
+                            StudentQuickActionCard(
+                                title = "Hostel\nGuidelines",
+                                icon = Icons.AutoMirrored.Filled.MenuBook,
+                                cardBg = if (isDark) Color(0xFF271A42) else Color(0xFFF5F3FF),
+                                tintColor = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
+                                modifier = Modifier.weight(1f),
+                                onClick = { showGuidelinesDialog = true }
+                            )
+                            StudentQuickActionCard(
+                                title = "Contact\nWarden",
+                                icon = Icons.Default.Phone,
+                                cardBg = if (isDark) Color(0xFF133622) else Color(0xFFF0FDF4),
+                                tintColor = if (isDark) Color(0xFF34D399) else StudentSuccessGreen,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_DIAL).apply {
+                                        data = android.net.Uri.parse("tel:+1234567890")
+                                    }
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (e: Exception) {
+                                        android.widget.Toast.makeText(context, "Cannot open dialer", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(dateStr, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-                
-                item {
-                    Spacer(modifier = Modifier.height(32.dp))
-                    Text("Quick Actions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickActionCard("Report\nProblem", Icons.Default.Build, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { navController.navigate(Routes.NEW_COMPLAINT) }
-                        QuickActionCard("Hostel\nGuidelines", Icons.Default.MenuBook, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)) { 
-                            android.widget.Toast.makeText(context, "Guidelines opened", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                        QuickActionCard("Contact\nWarden", Icons.Default.Phone, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)) { 
-                            val intent = android.content.Intent(android.content.Intent.ACTION_DIAL)
-                            intent.data = android.net.Uri.parse("tel:+1234567890")
-                            context.startActivity(intent)
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun StudentStatCard(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    iconTint: Color,
+    iconBg: Color,
+    modifier: Modifier = Modifier
+) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val labelColor = if (isDark) TextMutedDark else StudentSecondaryText
+
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(iconBg, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = value,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = labelColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun StudentQuickActionCard(
+    title: String,
+    icon: ImageVector,
+    cardBg: Color,
+    tintColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, tintColor.copy(alpha = 0.2f)),
+        shadowElevation = 0.5.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 16.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tintColor,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = tintColor,
+                textAlign = TextAlign.Center,
+                lineHeight = 15.sp
+            )
         }
     }
 }
 
 @Composable
 fun StatCard(label: String, value: String, icon: ImageVector, bg: Color, iconColor: Color, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(28.dp).background(bg, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = iconColor, modifier = Modifier.size(14.dp))
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Text(label, fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(14.dp))
-        }
-    }
+    StudentStatCard(label, value, icon, iconColor, bg, modifier)
 }
 
 @Composable
 fun QuickActionCard(label: String, icon: ImageVector, bg: Color, fg: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 0.5.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp))
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(label, fontSize = 12.sp, color = fg, textAlign = TextAlign.Center, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-        }
-    }
+    StudentQuickActionCard(label, icon, bg, fg, modifier, onClick)
 }
 
 @Composable
@@ -317,7 +731,7 @@ fun NewComplaintScreen(navController: NavController, app: HostelCareApp) {
     LaunchedEffect(state) {
         if (state is NewComplaintState.Error) {
             snackbarHostState.showSnackbar((state as NewComplaintState.Error).message)
-            viewModel.resetComplaintState()
+            viewModel.clearSubmissionError()
         } else if (state is NewComplaintState.Success) {
             viewModel.selectedPhotoBytes = null
             viewModel.selectedPhotoMimeType = null
