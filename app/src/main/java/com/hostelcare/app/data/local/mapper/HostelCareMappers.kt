@@ -3,18 +3,26 @@ package com.hostelcare.app.data.local.mapper
 import com.hostelcare.app.data.local.LocalPhotoStorage
 import com.hostelcare.app.data.local.entity.ComplaintEntity
 import com.hostelcare.app.data.local.entity.ComplaintWithTimeline
+import com.hostelcare.app.data.local.entity.NotificationEntity
 import com.hostelcare.app.data.local.entity.TimelineEntity
 import com.hostelcare.app.data.local.entity.UserProfileEntity
 import com.hostelcare.app.data.model.Complaint
 import com.hostelcare.app.data.model.ComplaintCategory
 import com.hostelcare.app.data.model.ComplaintPriority
 import com.hostelcare.app.data.model.ComplaintStatus
+import com.hostelcare.app.data.model.Notification
+import com.hostelcare.app.data.model.NotificationType
 import com.hostelcare.app.data.model.Role
 import com.hostelcare.app.data.model.SyncStatus
 import com.hostelcare.app.data.model.TimelineItem
 import com.hostelcare.app.data.model.User
+import com.hostelcare.app.data.remote.InAppNotificationItem
 import com.hostelcare.app.data.remote.NetworkComplaint
 import com.hostelcare.app.data.remote.NetworkTimeline
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 /**
@@ -200,7 +208,7 @@ object HostelCareMappers {
         return ComplaintEntity(
             localId = stableLocalId,
             remoteId = id,
-            clientRequestId = existingEntity?.clientRequestId ?: id,
+            clientRequestId = this.clientRequestId?.takeIf { it.isNotBlank() } ?: existingEntity?.clientRequestId ?: id,
             ownerUserId = ownerUserId.ifBlank { student },
             studentId = student.ifBlank { existingEntity?.studentId.orEmpty() },
             ticketId = ticketId ?: existingEntity?.ticketId.orEmpty(),
@@ -318,5 +326,68 @@ object HostelCareMappers {
             "ADMIN" -> Role.STAFF
             else -> runCatching { Role.valueOf(normalized) }.getOrDefault(Role.STUDENT)
         }
+    }
+
+    fun NotificationEntity.toDomain(): Notification {
+        return Notification(
+            id = remoteId?.takeIf { it.isNotBlank() } ?: localId,
+            userId = ownerUserId,
+            complaintId = complaintId,
+            type = type,
+            title = title,
+            message = message,
+            createdAt = createdAt,
+            isRead = isRead
+        )
+    }
+
+    fun NotificationEntity.toInAppNotificationItem(): InAppNotificationItem {
+        return InAppNotificationItem(
+            id = remoteId?.takeIf { it.isNotBlank() } ?: localId,
+            title = title,
+            message = message,
+            type = type.toBackendType(),
+            complaintId = complaintId,
+            isRead = isRead,
+            createdAt = formatIsoUtcMillis(createdAt)
+        )
+    }
+
+    fun InAppNotificationItem.toEntity(
+        ownerUserId: String,
+        existingEntity: NotificationEntity? = null,
+        syncedAt: Long = System.currentTimeMillis()
+    ): NotificationEntity {
+        val cleanRemoteId = id.trim()
+        val stableLocalId = existingEntity?.localId
+            ?: cleanRemoteId.takeIf { it.isNotBlank() }
+            ?: UUID.randomUUID().toString()
+        val createdMillis = if (createdAt.isNullOrBlank()) {
+            existingEntity?.createdAt ?: syncedAt
+        } else {
+            NetworkComplaint.parseIsoUtcMillis(
+                createdAt,
+                fallback = existingEntity?.createdAt ?: syncedAt
+            )
+        }
+        return NotificationEntity(
+            localId = stableLocalId,
+            remoteId = cleanRemoteId.takeIf { it.isNotBlank() } ?: existingEntity?.remoteId,
+            ownerUserId = ownerUserId,
+            title = title,
+            message = message,
+            type = NotificationType.fromBackendType(type),
+            complaintId = complaintId?.takeIf { it.isNotBlank() },
+            isRead = isRead,
+            createdAt = createdMillis,
+            updatedAt = syncedAt
+        )
+    }
+
+    internal fun formatIsoUtcMillis(millis: Long): String {
+        val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return formatter.format(Date(millis))
     }
 }

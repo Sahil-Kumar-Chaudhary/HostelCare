@@ -72,6 +72,8 @@ fun StudentHomeScreen(navController: NavController, app: HostelCareApp) {
     val complaints by viewModel.complaints.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
     val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
+    val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
+    val isSyncingPending by viewModel.isSyncingPending.collectAsStateWithLifecycle()
 
     var showGuidelinesDialog by remember { mutableStateOf(false) }
 
@@ -296,6 +298,21 @@ fun StudentHomeScreen(navController: NavController, app: HostelCareApp) {
                     if (isOfflineMode) {
                         item {
                             OfflineReadOnlyBanner()
+                        }
+                    }
+
+                    if (pendingSyncCount > 0) {
+                        item {
+                            PendingSyncStatusBanner(
+                                pendingCount = pendingSyncCount,
+                                isOfflineMode = isOfflineMode,
+                                isSyncing = isSyncingPending,
+                                onSyncNow = {
+                                    viewModel.syncPendingComplaints { _, msg ->
+                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
                         }
                     }
 
@@ -707,6 +724,7 @@ fun NewComplaintScreen(navController: NavController, app: HostelCareApp) {
     val viewModel: StudentViewModel = viewModel(factory = factory)
     val user by viewModel.currentUser.collectAsStateWithLifecycle(null)
     val draft by viewModel.draftComplaint.collectAsStateWithLifecycle()
+    val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
     
     var title by remember(draft) { mutableStateOf(draft?.title ?: "") }
     var category by remember(draft) { mutableStateOf(if (draft?.category == ComplaintCategory.OTHER) "" else draft?.category?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "") }
@@ -733,11 +751,19 @@ fun NewComplaintScreen(navController: NavController, app: HostelCareApp) {
             snackbarHostState.showSnackbar((state as NewComplaintState.Error).message)
             viewModel.clearSubmissionError()
         } else if (state is NewComplaintState.Success) {
+            val successState = state as NewComplaintState.Success
+            if (successState.isQueuedOffline) {
+                android.widget.Toast.makeText(
+                    context,
+                    "Complaint saved offline. It will sync automatically when connected.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
             viewModel.selectedPhotoBytes = null
             viewModel.selectedPhotoMimeType = null
             selectedImageUri = null
             navController.popBackStack()
-            navController.navigate(Routes.complaintDetails((state as NewComplaintState.Success).complaintId))
+            navController.navigate(Routes.complaintDetails(successState.complaintId))
             viewModel.resetComplaintState()
         }
     }
@@ -858,6 +884,14 @@ fun NewComplaintScreen(navController: NavController, app: HostelCareApp) {
             verticalArrangement = Arrangement.spacedBy(20.dp),
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
+            if (isOfflineMode || !NetworkUtils.isNetworkAvailable(context)) {
+                item {
+                    OfflineReadOnlyBanner(
+                        message = "You're offline. Complaints & photos are saved locally and sync automatically once connected."
+                    )
+                }
+            }
+
             if (user?.hostelName.isNullOrBlank()) {
                 item {
                     Card(
@@ -1033,12 +1067,6 @@ fun NewComplaintScreen(navController: NavController, app: HostelCareApp) {
             item {
                 Button(
                     onClick = {
-                        if (!NetworkUtils.isNetworkAvailable(context)) {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("No internet connection. Please check your connection and try again.")
-                            }
-                            return@Button
-                        }
                         if (user?.hostelName.isNullOrBlank()) {
                             coroutineScope.launch {
                                 snackbarHostState.showSnackbar("Please complete your hostel information in your profile before submitting a complaint.")
@@ -1059,7 +1087,8 @@ fun NewComplaintScreen(navController: NavController, app: HostelCareApp) {
                             category = catEnum,
                             hostelBlock = hostelBlock,
                             roomNumber = room,
-                            studentId = user?.studentId ?: "UNKNOWN"
+                            hostelName = user?.hostelName ?: "",
+                            studentId = user?.id ?: user?.studentId ?: "UNKNOWN"
                         )
                         viewModel.startNewComplaint(complaint)
                         viewModel.submitComplaint()

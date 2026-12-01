@@ -273,7 +273,7 @@ class OfflineFirstHostelRepositoryTest {
         assertEquals(2, cachedRemote.timeline.size)
 
         // Base64 photo was decoded to file under mediaRootDir and NEVER stored raw in Room
-        val entityInDb = database.complaintDao().getByRemoteId("srv-cmp-1")!!
+        val entityInDb = database.complaintDao().getByRemoteId("srv-cmp-1", "student-1")!!
         assertNull(entityInDb.remotePhotoRef)
         assertNotNull(entityInDb.localPhotoPath)
         assertTrue(File(entityInDb.localPhotoPath!!).isFile)
@@ -520,10 +520,14 @@ class OfflineFirstHostelRepositoryTest {
         override suspend fun deleteProfilePhoto(): Response<ProfilePhotoResponse> =
             Response.success(ProfilePhotoResponse("Deleted", null))
 
-        override suspend fun createComplaint(request: ComplaintRequest): Response<ComplaintResponse> =
+        override suspend fun createComplaint(
+            idempotencyKey: String?,
+            request: ComplaintRequest
+        ): Response<ComplaintResponse> =
             Response.success(ComplaintResponse("Created", createdComplaintResponse!!))
 
         override suspend fun createComplaintWithPhoto(
+            idempotencyKey: String?,
             title: RequestBody,
             description: RequestBody,
             category: RequestBody,
@@ -531,6 +535,7 @@ class OfflineFirstHostelRepositoryTest {
             hostelBlock: RequestBody,
             roomNumber: RequestBody,
             aiSummary: RequestBody?,
+            clientRequestId: RequestBody?,
             photo: MultipartBody.Part?
         ): Response<ComplaintResponse> =
             Response.success(ComplaintResponse("Created", createdComplaintResponse!!))

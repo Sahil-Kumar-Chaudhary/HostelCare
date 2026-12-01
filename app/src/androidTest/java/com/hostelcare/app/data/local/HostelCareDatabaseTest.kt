@@ -87,9 +87,9 @@ class HostelCareDatabaseTest {
         val rowId = complaintDao.insert(complaint)
         assertTrue(rowId > 0L)
 
-        val byLocal = complaintDao.getByLocalId("local-cmp-1")
-        val byRemote = complaintDao.getByRemoteId("remote-cmp-101")
-        val missing = complaintDao.getByLocalId("does-not-exist")
+        val byLocal = complaintDao.getByLocalId("local-cmp-1", "student-1")
+        val byRemote = complaintDao.getByRemoteId("remote-cmp-101", "student-1")
+        val missing = complaintDao.getByLocalId("does-not-exist", "student-1")
 
         assertNotNull(byLocal)
         assertNotNull(byRemote)
@@ -142,7 +142,7 @@ class HostelCareDatabaseTest {
         )
         val rowsUpdated = complaintDao.update(updatedViaUpdate)
         assertEquals(1, rowsUpdated)
-        assertEquals(2, timelineDao.getTimelineForComplaint(complaint.localId).size)
+        assertEquals(2, timelineDao.getTimelineForComplaint(complaint.localId, complaint.ownerUserId).size)
 
         val updatedViaUpsert = updatedViaUpdate.copy(
             status = ComplaintStatus.RESOLVED,
@@ -153,7 +153,7 @@ class HostelCareDatabaseTest {
         )
         complaintDao.upsert(updatedViaUpsert)
 
-        val loaded = complaintDao.observeWithTimelineByLocalId(complaint.localId).first()
+        val loaded = complaintDao.observeWithTimelineByLocalId(complaint.localId, complaint.ownerUserId).first()
         assertNotNull(loaded)
         assertEquals(ComplaintStatus.RESOLVED, loaded!!.complaint.status)
         assertEquals("Leak fixed", loaded.complaint.resolutionNote)
@@ -195,7 +195,7 @@ class HostelCareDatabaseTest {
             )
         )
 
-        val beforeReplace = complaintDao.observeWithTimelineById(complaint.remoteId!!).first()
+        val beforeReplace = complaintDao.observeWithTimelineById(complaint.remoteId!!, complaint.ownerUserId).first()
         assertNotNull(beforeReplace)
         assertEquals(1, beforeReplace!!.timeline.size)
         assertEquals("Created", beforeReplace.timeline.first().note)
@@ -228,7 +228,7 @@ class HostelCareDatabaseTest {
         )
         timelineDao.replaceTimelineSafely(complaint.localId, refreshedTimeline)
 
-        val afterReplace = complaintDao.observeWithTimelineById(complaint.localId).first()
+        val afterReplace = complaintDao.observeWithTimelineById(complaint.localId, complaint.ownerUserId).first()
         assertNotNull(afterReplace)
         assertEquals(2, afterReplace!!.timeline.size)
         assertEquals(
@@ -264,12 +264,19 @@ class HostelCareDatabaseTest {
                 )
             )
         )
-        assertEquals(2, timelineDao.getTimelineForComplaint(complaint.localId).size)
+        assertEquals(2, timelineDao.getTimelineForComplaint(complaint.localId, complaint.ownerUserId).size)
 
-        val deletedCount = complaintDao.deleteByLocalId(complaint.localId)
+        val deletedCount = complaintDao.deleteByLocalId(complaint.localId, complaint.ownerUserId)
         assertEquals(1, deletedCount)
-        assertNull(complaintDao.getByLocalId(complaint.localId))
-        assertTrue(timelineDao.getTimelineForComplaint(complaint.localId).isEmpty())
+        assertNull(complaintDao.getByLocalId(complaint.localId, complaint.ownerUserId))
+        assertTrue(timelineDao.getTimelineForComplaint(complaint.localId, complaint.ownerUserId).isEmpty())
+        database.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM complaint_timeline WHERE complaintLocalId = ?",
+            arrayOf(complaint.localId)
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(0, cursor.getInt(0))
+        }
     }
 
     @Test
@@ -305,8 +312,8 @@ class HostelCareDatabaseTest {
             )
         )
 
-        val loadedComplaint = complaintDao.getByLocalId("local-cmp-conv")
-        val loadedTimeline = timelineDao.getTimelineForComplaint("local-cmp-conv").single()
+        val loadedComplaint = complaintDao.getByLocalId("local-cmp-conv", "student-1")
+        val loadedTimeline = timelineDao.getTimelineForComplaint("local-cmp-conv", "student-1").single()
         val loadedProfile = userProfileDao.getProfile("warden-1")
 
         assertNotNull(loadedComplaint)
@@ -365,6 +372,7 @@ class HostelCareDatabaseTest {
 
             complaintDao.updateSyncState(
                 complaint.localId,
+                ownerId,
                 SyncStatus.SYNCED,
                 null,
                 1,

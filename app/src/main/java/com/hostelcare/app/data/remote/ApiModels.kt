@@ -107,7 +107,8 @@ data class ComplaintRequest(
     val hostelBlock: String,
     val roomNumber: String,
     val photoUrl: String?,
-    val aiSummary: String?
+    val aiSummary: String?,
+    val clientRequestId: String? = null
 )
 
 data class WithdrawComplaintRequest(
@@ -159,7 +160,8 @@ data class NetworkComplaint(
     val workNotes: String? = null,
     val feedbackRating: Int? = null,
     val feedbackNote: String? = null,
-    val timeline: List<NetworkTimeline>? = null
+    val timeline: List<NetworkTimeline>? = null,
+    val clientRequestId: String? = null
 ) {
     fun toLocalComplaint(): com.hostelcare.app.data.model.Complaint {
         val createdMillis = parseIsoUtcMillis(createdAt)

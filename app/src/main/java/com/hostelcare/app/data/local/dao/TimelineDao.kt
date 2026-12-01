@@ -21,11 +21,27 @@ interface TimelineDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnoreDuplicates(entries: List<TimelineEntity>)
 
-    @Query("SELECT * FROM complaint_timeline WHERE complaintLocalId = :complaintLocalId ORDER BY createdAt ASC")
-    fun observeTimelineForComplaint(complaintLocalId: String): Flow<List<TimelineEntity>>
+    @Query(
+        """
+        SELECT complaint_timeline.* FROM complaint_timeline
+        INNER JOIN complaints ON complaint_timeline.complaintLocalId = complaints.localId
+        WHERE complaints.ownerUserId = :ownerUserId
+          AND (complaints.localId = :complaintId OR complaints.remoteId = :complaintId)
+        ORDER BY complaint_timeline.createdAt ASC
+        """
+    )
+    fun observeTimelineForComplaint(complaintId: String, ownerUserId: String): Flow<List<TimelineEntity>>
 
-    @Query("SELECT * FROM complaint_timeline WHERE complaintLocalId = :complaintLocalId ORDER BY createdAt ASC")
-    suspend fun getTimelineForComplaint(complaintLocalId: String): List<TimelineEntity>
+    @Query(
+        """
+        SELECT complaint_timeline.* FROM complaint_timeline
+        INNER JOIN complaints ON complaint_timeline.complaintLocalId = complaints.localId
+        WHERE complaints.ownerUserId = :ownerUserId
+          AND (complaints.localId = :complaintId OR complaints.remoteId = :complaintId)
+        ORDER BY complaint_timeline.createdAt ASC
+        """
+    )
+    suspend fun getTimelineForComplaint(complaintId: String, ownerUserId: String): List<TimelineEntity>
 
     @Query("DELETE FROM complaint_timeline WHERE complaintLocalId = :complaintLocalId")
     suspend fun deleteForComplaint(complaintLocalId: String)

@@ -56,8 +56,13 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
     val viewModel: StudentViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
+    val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isNotificationsRefreshing.collectAsStateWithLifecycle()
+    val syncError by viewModel.notificationsError.collectAsStateWithLifecycle()
     val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
     val accentBlue = if (isDark) Color(0xFF60A5FA) else StudentPrimaryBlue
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableStateOf("all") } // "all" or "unread"
 
@@ -66,6 +71,7 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -99,12 +105,40 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                         )
                     }
 
-                    IconButton(onClick = { viewModel.markAllInAppNotificationsRead() }) {
-                        Icon(
-                            imageVector = Icons.Default.DoneAll,
-                            contentDescription = "Mark all read",
-                            tint = accentBlue
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { viewModel.loadNotifications() },
+                            enabled = !isRefreshing
+                        ) {
+                            if (isRefreshing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = accentBlue
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh notifications",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(onClick = {
+                            viewModel.markAllInAppNotificationsRead { ok, msg ->
+                                if (!ok && !msg.isNullOrBlank()) {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                }
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.DoneAll,
+                                contentDescription = "Mark all read",
+                                tint = accentBlue
+                            )
+                        }
                     }
                 }
             }
@@ -182,6 +216,49 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                             fontSize = 13.sp,
                             fontWeight = if (isUnreadSelected) FontWeight.Bold else FontWeight.Medium
                         )
+                    }
+                }
+            }
+
+            if (isOfflineMode) {
+                OfflineReadOnlyBanner(
+                    message = "Offline mode • Showing cached notifications",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            } else if (!syncError.isNullOrBlank() && notificationsState is StudentNotificationsUiState.Success) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = DangerRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = syncError!!,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        TextButton(
+                            onClick = { viewModel.loadNotifications() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentBlue)
+                        }
                     }
                 }
             }
@@ -310,7 +387,13 @@ fun NotificationsScreen(navController: NavController, app: HostelCareApp) {
                                     item = item,
                                     onClick = {
                                         if (!item.isRead) {
-                                            viewModel.markInAppNotificationRead(item.id)
+                                            viewModel.markInAppNotificationRead(item.id) { ok, msg ->
+                                                if (!ok && !msg.isNullOrBlank()) {
+                                                    coroutineScope.launch {
+                                                        snackbarHostState.showSnackbar(msg)
+                                                    }
+                                                }
+                                            }
                                         }
                                         if (!item.complaintId.isNullOrBlank()) {
                                             navController.navigate(Routes.complaintDetails(item.complaintId))

@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.hostelcare.app.ai.AiComplaintAnalyzer
 import com.hostelcare.app.data.model.Complaint
 import com.hostelcare.app.data.model.Notification
+import com.hostelcare.app.data.model.SyncStatus
 import com.hostelcare.app.data.model.TimelineItem
 import com.hostelcare.app.data.remote.InAppNotificationItem
 import com.hostelcare.app.data.repository.HostelRepository
+import com.hostelcare.app.data.sync.SyncBatchStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,9 +17,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -54,21 +58,38 @@ class StudentViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
 
+    private val _isSyncingPending = MutableStateFlow(false)
+    val isSyncingPending: StateFlow<Boolean> = _isSyncingPending.asStateFlow()
+
     private val _selectedComplaintId = MutableStateFlow<String?>(null)
     private val _isDetailsRefreshing = MutableStateFlow(false)
     private val _detailsError = MutableStateFlow<String?>(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val observedComplaint: StateFlow<Complaint?> = _selectedComplaintId
-        .flatMapLatest { id ->
-            if (id.isNullOrBlank()) flowOf(null) else repository.getComplaint(id)
+    val observedComplaint: StateFlow<Complaint?> = combine(
+        currentUser.map { it?.id }.distinctUntilChanged(),
+        _selectedComplaintId
+    ) { userId, id -> userId to id }
+        .flatMapLatest { (userId, id) ->
+            if (userId.isNullOrBlank() || id.isNullOrBlank()) {
+                flowOf(null)
+            } else {
+                repository.getComplaint(id)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val observedTimeline: StateFlow<List<TimelineItem>> = _selectedComplaintId
-        .flatMapLatest { id ->
-            if (id.isNullOrBlank()) flowOf(emptyList()) else repository.getComplaintTimeline(id)
+    val observedTimeline: StateFlow<List<TimelineItem>> = combine(
+        currentUser.map { it?.id }.distinctUntilChanged(),
+        _selectedComplaintId
+    ) { userId, id -> userId to id }
+        .flatMapLatest { (userId, id) ->
+            if (userId.isNullOrBlank() || id.isNullOrBlank()) {
+                flowOf(emptyList())
+            } else {
+                repository.getComplaintTimeline(id)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
@@ -85,14 +106,47 @@ class StudentViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ComplaintDetailsState.Loading)
 
-    private val _notifications = MutableStateFlow<List<Notification>>(emptyList())
-    val notifications: StateFlow<List<Notification>> = _notifications.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val notifications: StateFlow<List<Notification>> = currentUser
+        .flatMapLatest { user ->
+            if (user != null) repository.getNotificationsForUser(user.id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    private val _notificationsState = MutableStateFlow<StudentNotificationsUiState>(StudentNotificationsUiState.Loading)
-    val notificationsState: StateFlow<StudentNotificationsUiState> = _notificationsState.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val cachedInAppNotifications: StateFlow<List<InAppNotificationItem>> = currentUser
+        .flatMapLatest { user ->
+            if (user != null) repository.observeInAppNotifications(user.id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    private val _unreadCount = MutableStateFlow(0)
-    val unreadCount: StateFlow<Int> = _unreadCount.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val unreadCount: StateFlow<Int> = currentUser
+        .flatMapLatest { user ->
+            if (user != null) repository.observeUnreadNotificationCount(user.id) else flowOf(0)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    private val _isNotificationsLoading = MutableStateFlow(false)
+    val isNotificationsRefreshing: StateFlow<Boolean> = _isNotificationsLoading.asStateFlow()
+
+    private val _notificationsSyncError = MutableStateFlow<String?>(null)
+    val notificationsError: StateFlow<String?> = _notificationsSyncError.asStateFlow()
+
+    val notificationsState: StateFlow<StudentNotificationsUiState> = combine(
+        cachedInAppNotifications,
+        unreadCount,
+        _isNotificationsLoading,
+        _notificationsSyncError,
+        isOfflineMode
+    ) { cached, unread, isLoading, error, offline ->
+        when {
+            cached.isNotEmpty() -> StudentNotificationsUiState.Success(cached, unread)
+            isLoading -> StudentNotificationsUiState.Loading
+            error != null && !offline -> StudentNotificationsUiState.Error(error)
+            else -> StudentNotificationsUiState.Empty
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), StudentNotificationsUiState.Loading)
 
     private val _newComplaintState = MutableStateFlow<NewComplaintState>(NewComplaintState.Idle)
     val newComplaintState: StateFlow<NewComplaintState> = _newComplaintState.asStateFlow()
@@ -108,23 +162,27 @@ class StudentViewModel(
     var selectedPhotoMimeType: String? = null
 
     init {
+        var previousUserId: String? = null
         viewModelScope.launch {
             currentUser
                 .distinctUntilChangedBy { it?.id }
                 .collectLatest { user ->
+                    val nextUserId = user?.id
+                    if (previousUserId != null && previousUserId != nextUserId) {
+                        _selectedComplaintId.value = null
+                        _detailsError.value = null
+                        _isDetailsRefreshing.value = false
+                        resetComplaintState()
+                    }
+                    previousUserId = nextUserId
                     if (user != null) {
                         launch { repository.refreshComplaints() }
-                        launch {
-                            repository.getNotificationsForUser(user.id).collect {
-                                _notifications.value = it
-                            }
-                        }
-                        launch {
-                            loadNotifications()
-                        }
+                        launch { loadNotifications() }
                     } else {
-                        _notifications.value = emptyList()
-                        _unreadCount.value = 0
+                        _selectedComplaintId.value = null
+                        _detailsError.value = null
+                        _isDetailsRefreshing.value = false
+                        _notificationsSyncError.value = null
                     }
                 }
         }
@@ -190,11 +248,17 @@ class StudentViewModel(
                 activeSubmissionLocalId = null
                 val createdComplaint = result.getOrNull()
                 if (createdComplaint != null) {
+                    val queuedOffline = createdComplaint.syncStatus != SyncStatus.SYNCED
                     _draftComplaint.value = null
-                    _newComplaintState.value = NewComplaintState.Success(createdComplaint.id)
-                    repository.refreshComplaints()
-                    loadNotifications()
-                    triggerAiAnalysis(createdComplaint.id)
+                    _newComplaintState.value = NewComplaintState.Success(
+                        complaintId = createdComplaint.id,
+                        isQueuedOffline = queuedOffline
+                    )
+                    if (!queuedOffline) {
+                        repository.refreshComplaints()
+                        loadNotifications()
+                        triggerAiAnalysis(createdComplaint.id)
+                    }
                 } else {
                     _newComplaintState.value = NewComplaintState.Error("Submission failed")
                 }
@@ -270,52 +334,59 @@ class StudentViewModel(
         _draftComplaint.value = null
         activeSubmissionClientRequestId = null
         activeSubmissionLocalId = null
+        _selectedComplaintId.value = null
+        _detailsError.value = null
+        _isDetailsRefreshing.value = false
     }
 
     fun markNotificationRead(id: String) {
+        markInAppNotificationRead(id)
+    }
+
+    fun markInAppNotificationRead(
+        id: String,
+        onResult: ((Boolean, String?) -> Unit)? = null
+    ) {
         viewModelScope.launch {
-            repository.markNotificationAsRead(id)
-            repository.markInAppNotificationRead(id)
-            loadNotifications()
+            val res = repository.markInAppNotificationRead(id)
+            if (res.isSuccess) {
+                _notificationsSyncError.value = null
+                onResult?.invoke(true, null)
+            } else {
+                val msg = res.exceptionOrNull()?.message
+                    ?: "Marked read locally, but server sync failed."
+                _notificationsSyncError.value = msg
+                onResult?.invoke(false, msg)
+            }
         }
     }
 
-    fun markInAppNotificationRead(id: String) {
+    fun markAllInAppNotificationsRead(
+        onResult: ((Boolean, String?) -> Unit)? = null
+    ) {
         viewModelScope.launch {
-            repository.markInAppNotificationRead(id)
-            loadNotifications()
-        }
-    }
-
-    fun markAllInAppNotificationsRead() {
-        viewModelScope.launch {
-            repository.markAllInAppNotificationsRead()
-            loadNotifications()
+            val res = repository.markAllInAppNotificationsRead()
+            if (res.isSuccess) {
+                _notificationsSyncError.value = null
+                onResult?.invoke(true, null)
+            } else {
+                val msg = res.exceptionOrNull()?.message
+                    ?: "Marked all read locally, but server sync failed."
+                _notificationsSyncError.value = msg
+                onResult?.invoke(false, msg)
+            }
         }
     }
 
     fun loadNotifications() {
         viewModelScope.launch {
-            _notificationsState.value = StudentNotificationsUiState.Loading
-            val result = repository.getInAppNotifications()
-            if (result.isSuccess) {
-                val data = result.getOrNull()
-                if (data != null) {
-                    _unreadCount.value = data.unreadCount
-                    if (data.notifications.isEmpty()) {
-                        _notificationsState.value = StudentNotificationsUiState.Empty
-                    } else {
-                        _notificationsState.value =
-                            StudentNotificationsUiState.Success(data.notifications, data.unreadCount)
-                    }
-                } else {
-                    _unreadCount.value = 0
-                    _notificationsState.value = StudentNotificationsUiState.Empty
-                }
-            } else {
-                _notificationsState.value = StudentNotificationsUiState.Error(
+            _isNotificationsLoading.value = true
+            _notificationsSyncError.value = null
+            val result = repository.refreshNotifications()
+            _isNotificationsLoading.value = false
+            if (result.isFailure) {
+                _notificationsSyncError.value =
                     result.exceptionOrNull()?.message ?: "Failed to load notifications"
-                )
             }
         }
     }
@@ -418,6 +489,45 @@ class StudentViewModel(
     fun resetUpdateState() {
         _updateProfileState.value = UpdateProfileState.Idle
     }
+
+    fun syncPendingComplaints(onResult: ((Boolean, String) -> Unit)? = null) {
+        if (_isSyncingPending.value) return
+        viewModelScope.launch {
+            _isSyncingPending.value = true
+            val outcome = repository.synchronizePendingComplaintsNow()
+            _isSyncingPending.value = false
+            val (ok, msg) = when (outcome.status) {
+                SyncBatchStatus.NO_PENDING_WORK ->
+                    true to "All complaints are up to date."
+                SyncBatchStatus.SUCCESS ->
+                    true to "Synced ${outcome.uploadedCount} complaint${if (outcome.uploadedCount == 1) "" else "s"}."
+                SyncBatchStatus.RETRY_TRANSIENT ->
+                    false to "Waiting for internet connection. Will retry automatically."
+                SyncBatchStatus.PERMANENT_OR_AUTH_FAILURE ->
+                    if (outcome.authFailed) false to "Your session has expired. Please log in again."
+                    else false to "Some complaints could not sync. Open a complaint to retry."
+            }
+            if (ok && outcome.uploadedCount > 0) {
+                loadNotifications()
+            }
+            onResult?.invoke(ok, msg)
+        }
+    }
+
+    fun retryComplaintSync(localId: String, onResult: (Boolean, String) -> Unit) {
+        if (_isSyncingPending.value) return
+        viewModelScope.launch {
+            _isSyncingPending.value = true
+            val result = repository.retrySyncComplaint(localId)
+            _isSyncingPending.value = false
+            if (result.isSuccess) {
+                loadNotifications()
+                onResult(true, "Complaint synced or queued for upload")
+            } else {
+                onResult(false, result.exceptionOrNull()?.message ?: "Sync retry queued")
+            }
+        }
+    }
 }
 
 sealed class UpdateProfileState {
@@ -432,7 +542,7 @@ sealed class NewComplaintState {
     object Analyzing : NewComplaintState()
     data class AnalysisComplete(val result: com.hostelcare.app.data.model.AiAnalysisResult) : NewComplaintState()
     object Submitting : NewComplaintState()
-    data class Success(val complaintId: String) : NewComplaintState()
+    data class Success(val complaintId: String, val isQueuedOffline: Boolean = false) : NewComplaintState()
     data class Error(val message: String) : NewComplaintState()
 }
 

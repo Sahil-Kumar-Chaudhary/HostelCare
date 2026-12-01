@@ -13,10 +13,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hostelcare.app.data.model.Complaint
 import com.hostelcare.app.data.model.ComplaintStatus
+import com.hostelcare.app.data.model.SyncStatus
 import com.hostelcare.app.data.remote.InAppNotificationItem
 import com.hostelcare.app.ui.theme.*
 import java.text.SimpleDateFormat
@@ -461,7 +464,7 @@ fun ModernComplaintCard(
             if (isDark) Color(0xFF34D399) else StudentSuccessGreen
         )
         ComplaintStatus.SUBMITTED -> Triple(
-            "Pending",
+            "Submitted",
             if (isDark) Color(0xFF78350F) else Color(0xFFFEF3C7),
             if (isDark) Color(0xFFFBBF24) else StudentWarningAmber
         )
@@ -569,9 +572,20 @@ fun ModernComplaintCard(
                 )
             }
 
+            if (complaint.syncStatus == SyncStatus.FAILED && !complaint.syncError.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = complaint.syncError!!,
+                    fontSize = 11.sp,
+                    color = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Footer: Date and Chevron
+            // Footer: Date, Sync Status Badge, and Details Chevron
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -588,6 +602,8 @@ fun ModernComplaintCard(
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(modifier = Modifier.width(8.dp))
+                SyncStatusPill(syncStatus = complaint.syncStatus)
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = "Details",
@@ -601,6 +617,142 @@ fun ModernComplaintCard(
                     tint = accentBlue,
                     modifier = Modifier.size(16.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun SyncStatusPill(
+    syncStatus: SyncStatus,
+    modifier: Modifier = Modifier
+) {
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val (label, bg, fg, icon) = when (syncStatus) {
+        SyncStatus.PENDING -> listOf(
+            "Pending Sync",
+            if (isDark) Color(0xFF451A03) else Color(0xFFFFFBEB),
+            if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
+            Icons.Default.Schedule
+        )
+        SyncStatus.SYNCING -> listOf(
+            "Syncing",
+            if (isDark) Color(0xFF1E3A8A) else Color(0xFFEFF6FF),
+            if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
+            Icons.Default.Sync
+        )
+        SyncStatus.SYNCED -> listOf(
+            "Synced",
+            if (isDark) Color(0xFF064E3B) else Color(0xFFF0FDF4),
+            if (isDark) Color(0xFF6EE7B7) else Color(0xFF15803D),
+            Icons.Default.CloudDone
+        )
+        SyncStatus.FAILED -> listOf(
+            "Sync Failed",
+            if (isDark) Color(0xFF7F1D1D) else Color(0xFFFEF2F2),
+            if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
+            Icons.Default.ErrorOutline
+        )
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = bg as Color
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon as ImageVector,
+                contentDescription = null,
+                tint = fg as Color,
+                modifier = Modifier.size(11.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label as String,
+                color = fg,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+fun PendingSyncStatusBanner(
+    pendingCount: Int,
+    isOfflineMode: Boolean,
+    isSyncing: Boolean,
+    onSyncNow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (pendingCount <= 0) return
+    val isDark by ThemeManager.isDarkMode.collectAsStateWithLifecycle()
+    val containerBg = if (isDark) Color(0xFF172554) else Color(0xFFEFF6FF)
+    val borderCol = if (isDark) Color(0xFF1D4ED8) else Color(0xFFBFDBFE)
+    val tintCol = if (isDark) Color(0xFF93C5FD) else StudentPrimaryBlue
+    val textCol = if (isDark) Color(0xFFDBEAFE) else StudentDarkNavy
+
+    val countLabel = "$pendingCount ${if (pendingCount == 1) "complaint" else "complaints"} waiting to sync"
+    val subLabel = if (isOfflineMode) {
+        "Will upload automatically when internet returns"
+    } else {
+        "Ready to upload to server"
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = containerBg,
+        border = BorderStroke(1.dp, borderCol)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isSyncing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = tintCol
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.CloudUpload,
+                    contentDescription = null,
+                    tint = tintCol,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = countLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textCol
+                )
+                Text(
+                    text = subLabel,
+                    fontSize = 11.sp,
+                    color = textCol.copy(alpha = 0.8f)
+                )
+            }
+            if (!isOfflineMode) {
+                TextButton(
+                    onClick = onSyncNow,
+                    enabled = !isSyncing,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (isSyncing) "Syncing..." else "Sync Now",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tintCol
+                    )
+                }
             }
         }
     }

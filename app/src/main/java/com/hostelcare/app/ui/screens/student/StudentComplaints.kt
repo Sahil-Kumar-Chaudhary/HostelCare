@@ -36,6 +36,7 @@ import com.hostelcare.app.AppViewModelFactory
 import androidx.compose.foundation.verticalScroll
 import com.hostelcare.app.HostelCareApp
 import com.hostelcare.app.data.model.ComplaintStatus
+import com.hostelcare.app.data.model.SyncStatus
 import com.hostelcare.app.ui.components.StudentBottomNavigation
 import com.hostelcare.app.ui.navigation.Routes
 import com.hostelcare.app.ui.theme.*
@@ -52,6 +53,9 @@ fun MyComplaintsScreen(navController: NavController, app: HostelCareApp) {
     val complaints by viewModel.complaints.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle()
     val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
+    val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
+    val isSyncingPending by viewModel.isSyncingPending.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     LaunchedEffect(user?.id) {
         if (user != null) {
@@ -163,6 +167,20 @@ fun MyComplaintsScreen(navController: NavController, app: HostelCareApp) {
 
             if (isOfflineMode) {
                 OfflineReadOnlyBanner(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
+            if (pendingSyncCount > 0) {
+                PendingSyncStatusBanner(
+                    pendingCount = pendingSyncCount,
+                    isOfflineMode = isOfflineMode,
+                    isSyncing = isSyncingPending,
+                    onSyncNow = {
+                        viewModel.syncPendingComplaints { _, msg ->
+                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
@@ -347,6 +365,7 @@ fun ComplaintDetailsScreen(navController: NavController, app: HostelCareApp, com
     val detailsState by viewModel.complaintDetailsState.collectAsStateWithLifecycle()
     val observedTimeline by viewModel.observedTimeline.collectAsStateWithLifecycle()
     val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
+    val isSyncingPending by viewModel.isSyncingPending.collectAsStateWithLifecycle()
     
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -514,12 +533,14 @@ if (showWithdrawDialog) {
                                 }
                             )
                             HorizontalDivider()
-                            val canWithdraw = complaint.status == ComplaintStatus.SUBMITTED
+                            val isSynced = complaint.syncStatus == SyncStatus.SYNCED
+                            val canWithdraw = isSynced && complaint.status == ComplaintStatus.SUBMITTED
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         when {
                                             complaint.status == ComplaintStatus.WITHDRAWN -> "Complaint Withdrawn"
+                                            !isSynced -> "Withdraw (Sync Required)"
                                             canWithdraw -> "Withdraw Complaint"
                                             else -> "Withdraw (Not Eligible)"
                                         },
@@ -572,6 +593,89 @@ if (showWithdrawDialog) {
                     OfflineReadOnlyBanner(message = "Offline mode • Showing cached complaint details")
                 }
             }
+            if (complaint.syncStatus != SyncStatus.SYNCED) {
+                item {
+                    val isFailed = complaint.syncStatus == SyncStatus.FAILED
+                    val isSyncing = complaint.syncStatus == SyncStatus.SYNCING || isSyncingPending
+                    val bg = when {
+                        isFailed -> if (com.hostelcare.app.ui.theme.ThemeManager.isDarkMode.collectAsStateWithLifecycle().value) Color(0xFF450A0A) else Color(0xFFFEF2F2)
+                        else -> if (com.hostelcare.app.ui.theme.ThemeManager.isDarkMode.collectAsStateWithLifecycle().value) Color(0xFF172554) else Color(0xFFEFF6FF)
+                    }
+                    val border = if (isFailed) MaterialTheme.colorScheme.error else PrimaryBlue.copy(alpha = 0.4f)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = bg),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, border)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isSyncing) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = PrimaryBlue)
+                                } else {
+                                    Icon(
+                                        imageVector = if (isFailed) Icons.Default.ErrorOutline else Icons.Default.CloudUpload,
+                                        contentDescription = null,
+                                        tint = if (isFailed) DangerRed else PrimaryBlue,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = when (complaint.syncStatus) {
+                                        SyncStatus.PENDING -> "Saved Offline — Pending Sync"
+                                        SyncStatus.SYNCING -> "Uploading to Server..."
+                                        SyncStatus.FAILED -> "Complaint Sync Failed"
+                                        SyncStatus.SYNCED -> "Synced"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = if (isFailed) DangerRed else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = when (complaint.syncStatus) {
+                                    SyncStatus.PENDING -> "This complaint and any attached photo are safely stored on your device and will upload automatically when internet returns."
+                                    SyncStatus.SYNCING -> "Uploading your complaint details and attachment..."
+                                    SyncStatus.FAILED -> complaint.syncError ?: "We couldn't sync this complaint automatically. Tap Retry Sync to try again."
+                                    SyncStatus.SYNCED -> ""
+                                },
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (complaint.syncStatus == SyncStatus.FAILED || (!isOfflineMode && complaint.syncStatus == SyncStatus.PENDING)) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.retryComplaintSync(complaint.localId) { _, msg ->
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                        }
+                                    },
+                                    enabled = !isSyncing,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, if (isFailed) DangerRed else PrimaryBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = if (isFailed) DangerRed else PrimaryBlue
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isFailed) "Retry Sync" else "Sync Now",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -585,7 +689,10 @@ if (showWithdrawDialog) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(complaint.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Box(modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Box(modifier = Modifier.size(6.dp).background(PrimaryBlue, CircleShape))
@@ -593,6 +700,7 @@ if (showWithdrawDialog) {
                                             Text(complaint.status.name.replace("_", " "), color = PrimaryBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
+                                    SyncStatusPill(syncStatus = complaint.syncStatus)
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
@@ -713,9 +821,10 @@ if (showWithdrawDialog) {
             }
 
             item {
+                val isAwaitingSync = complaint.syncStatus != SyncStatus.SYNCED
                 val isCompleted = !complaint.aiSummary.isNullOrBlank() || complaint.aiStatus == "completed"
-                val isProcessing = isAnalyzing || complaint.aiStatus == "processing"
-                val isFailed = aiError != null || (!isCompleted && !isProcessing && complaint.aiStatus == "failed")
+                val isProcessing = !isAwaitingSync && (isAnalyzing || complaint.aiStatus == "processing")
+                val isFailed = !isAwaitingSync && (aiError != null || (!isCompleted && !isProcessing && complaint.aiStatus == "failed"))
                 val displayError = aiError ?: if (complaint.aiStatus == "failed") "AI analysis is temporarily unavailable." else null
 
                 Card(
@@ -766,7 +875,18 @@ if (showWithdrawDialog) {
                         
                         Spacer(modifier = Modifier.height(16.dp))
                         
-                        if (isFailed) {
+                        if (isAwaitingSync) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Schedule, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    "AI assessment will run automatically once this complaint syncs to the server.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        } else if (isFailed) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = DangerRed, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(8.dp))

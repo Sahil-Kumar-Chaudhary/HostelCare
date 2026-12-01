@@ -68,7 +68,21 @@ interface HostelRepository {
     suspend fun completeStaffTask(id: String, completionNotes: String?, completionPhotoUrl: String?): Result<Unit>
 
     // In-App Notifications
+    fun observeInAppNotifications(userId: String): Flow<List<com.hostelcare.app.data.remote.InAppNotificationItem>> =
+        flowOf(emptyList())
+
+    fun observeUnreadNotificationCount(userId: String): Flow<Int> = flowOf(0)
+
+    suspend fun refreshNotifications(): Result<Unit> = Result.success(Unit)
     suspend fun getInAppNotifications(): Result<com.hostelcare.app.data.remote.InAppNotificationsResponse>
     suspend fun markInAppNotificationRead(id: String): Result<Unit>
     suspend fun markAllInAppNotificationsRead(): Result<Unit>
+
+    // Offline Complaint Synchronization
+    suspend fun synchronizePendingComplaintsNow(): com.hostelcare.app.data.sync.SyncBatchOutcome =
+        com.hostelcare.app.data.sync.SyncBatchOutcome(
+            com.hostelcare.app.data.sync.SyncBatchStatus.NO_PENDING_WORK
+        )
+
+    suspend fun retrySyncComplaint(localId: String): Result<Unit> = Result.success(Unit)
 }

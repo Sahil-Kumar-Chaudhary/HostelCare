@@ -114,6 +114,25 @@ class LocalPhotoStorage(private val filesRootDir: File) {
         return existingValid to trimmed
     }
 
+    fun readComplaintPhotoBytes(localPhotoPath: String?): Pair<ByteArray, String>? {
+        val cleanPath = localPhotoPath?.trim()?.removePrefix("file://")?.takeIf { it.isNotBlank() } ?: return null
+        val file = File(cleanPath)
+        if (!file.isFile || !file.canRead()) return null
+        val bytes = try {
+            file.inputStream().use { input -> readCappedBytes(input) }
+        } catch (e: Exception) {
+            safeWarn("Unable to read cached complaint photo ${file.name}: ${e.javaClass.simpleName}")
+            return null
+        } ?: return null
+        if (bytes.isEmpty()) return null
+        val mimeType = when (file.extension.lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            else -> "image/jpeg"
+        }
+        return bytes to mimeType
+    }
+
     fun deleteComplaintPhoto(localId: String, explicitPath: String? = null) {
         val safeId = sanitizeId(localId)
         deleteFilesWithPrefix(complaintsDir, "complaint_${safeId}.")

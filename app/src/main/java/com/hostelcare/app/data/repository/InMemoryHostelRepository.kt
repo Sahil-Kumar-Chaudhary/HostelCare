@@ -5,7 +5,10 @@ import com.hostelcare.app.data.model.*
 import com.hostelcare.app.data.remote.ApiService
 import com.hostelcare.app.data.remote.RetrofitClient
 import com.hostelcare.app.data.remote.TokenManager
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -173,6 +176,8 @@ class InMemoryHostelRepository(private val apiService: ApiService, private val t
     override suspend fun logout() {
         tokenManager.clearToken()
         currentUser.value = null
+        _complaints.value = emptyList()
+        _notifications.value = emptyList()
     }
 
     override suspend fun updateProfilePhoto(photoBytes: ByteArray, mimeType: String): Result<String> {
@@ -249,12 +254,31 @@ class InMemoryHostelRepository(private val apiService: ApiService, private val t
         return _complaints.map { list -> list.filter { it.studentId == studentId }.sortedByDescending { it.createdAt } }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun getAllComplaints(): Flow<List<Complaint>> {
-        return _complaints.map { it.sortedByDescending { c -> c.createdAt } }
+        return currentUser.flatMapLatest { user ->
+            if (user == null) flowOf(emptyList())
+            else _complaints.map { list ->
+                val filtered = if (user.role == Role.STUDENT) {
+                    list.filter { it.studentId == user.id || it.studentId == user.studentId }
+                } else list
+                filtered.sortedByDescending { c -> c.createdAt }
+            }
+        }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun getComplaint(id: String): Flow<Complaint?> {
-        return _complaints.map { list -> list.find { it.id == id } }
+        if (id.isBlank()) return flowOf(null)
+        return currentUser.flatMapLatest { user ->
+            if (user == null) flowOf(null)
+            else _complaints.map { list ->
+                list.find { c ->
+                    (c.id == id || c.localId == id) &&
+                        (user.role != Role.STUDENT || c.studentId == user.id || c.studentId == user.studentId)
+                }
+            }
+        }
     }
 
         override suspend fun refreshComplaints() {
@@ -353,7 +377,18 @@ override suspend fun withdrawComplaint(complaintId: String, reason: String?): Re
                 val photoPart = okhttp3.MultipartBody.Part.createFormData("photo", "upload." + ext, requestFile)
 
                 val response = apiService.createComplaintWithPhoto(
-                    titleBody, descBody, catBody, prioBody, blockBody, roomBody, aiBody, photoPart
+                    idempotencyKey = complaint.clientRequestId,
+                    title = titleBody,
+                    description = descBody,
+                    category = catBody,
+                    priority = prioBody,
+                    hostelBlock = blockBody,
+                    roomNumber = roomBody,
+                    aiSummary = aiBody,
+                    clientRequestId = complaint.clientRequestId?.let {
+                        okhttp3.RequestBody.create("text/plain".toMediaTypeOrNull(), it)
+                    },
+                    photo = photoPart
                 )
                 if (response.isSuccessful && response.body() != null) {
                     val created = response.body()!!.complaint.toLocalComplaint()
@@ -385,7 +420,10 @@ override suspend fun withdrawComplaint(complaintId: String, reason: String?): Re
                     photoUrl = complaint.photoUri,
                     aiSummary = complaint.aiSummary
                 )
-                val response = apiService.createComplaint(request)
+                val response = apiService.createComplaint(
+                    idempotencyKey = complaint.clientRequestId,
+                    request = request
+                )
                 if (response.isSuccessful && response.body() != null) {
                     val created = response.body()!!.complaint.toLocalComplaint()
                     _complaints.update { listOf(created) + it }

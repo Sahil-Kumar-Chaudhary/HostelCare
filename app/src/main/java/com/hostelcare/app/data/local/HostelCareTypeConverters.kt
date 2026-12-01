@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.hostelcare.app.data.model.ComplaintCategory
 import com.hostelcare.app.data.model.ComplaintPriority
 import com.hostelcare.app.data.model.ComplaintStatus
+import com.hostelcare.app.data.model.NotificationType
 import com.hostelcare.app.data.model.Role
 import com.hostelcare.app.data.model.SyncStatus
 
@@ -79,5 +80,15 @@ class HostelCareTypeConverters {
                 Role.valueOf(normalized)
             }.getOrDefault(Role.STUDENT)
         }
+    }
+
+    @TypeConverter
+    fun fromNotificationType(type: NotificationType?): String {
+        return (type ?: NotificationType.SYSTEM).name
+    }
+
+    @TypeConverter
+    fun toNotificationType(value: String?): NotificationType {
+        return NotificationType.fromBackendType(value)
     }
 }

@@ -101,7 +101,58 @@ data class Staff(
 )
 
 enum class NotificationType {
-    SUBMITTED, AI_ANALYSIS_COMPLETED, ASSIGNED, STATUS_UPDATED, IN_PROGRESS, RESOLVED, ADVISORY, WITHDRAWN
+    SUBMITTED,
+    AI_ANALYSIS_COMPLETED,
+    ASSIGNED,
+    STATUS_UPDATED,
+    IN_PROGRESS,
+    RESOLVED,
+    ADVISORY,
+    WITHDRAWN,
+    COMPLAINT_CREATED,
+    COMPLAINT_PRIORITY,
+    COMPLAINT_ASSIGNED,
+    WORK_STARTED,
+    WORK_SUBMITTED,
+    COMPLETION_REQUESTED,
+    COMPLAINT_RESOLVED,
+    COMPLAINT_REOPENED,
+    COMPLAINT_WITHDRAWN,
+    SYSTEM;
+
+    fun toBackendType(): String = when (this) {
+        COMPLAINT_CREATED, SUBMITTED -> "complaint_created"
+        COMPLAINT_PRIORITY -> "complaint_priority"
+        COMPLAINT_ASSIGNED, ASSIGNED -> "complaint_assigned"
+        WORK_STARTED, IN_PROGRESS -> "work_started"
+        WORK_SUBMITTED -> "work_submitted"
+        COMPLETION_REQUESTED -> "completion_requested"
+        COMPLAINT_RESOLVED, RESOLVED -> "complaint_resolved"
+        COMPLAINT_REOPENED -> "complaint_reopened"
+        STATUS_UPDATED -> "status_updated"
+        COMPLAINT_WITHDRAWN, WITHDRAWN -> "complaint_withdrawn"
+        SYSTEM, AI_ANALYSIS_COMPLETED, ADVISORY -> "system"
+    }
+
+    companion object {
+        fun fromBackendType(raw: String?): NotificationType {
+            if (raw.isNullOrBlank()) return SYSTEM
+            return when (raw.trim().lowercase()) {
+                "complaint_created" -> COMPLAINT_CREATED
+                "complaint_priority" -> COMPLAINT_PRIORITY
+                "complaint_assigned" -> COMPLAINT_ASSIGNED
+                "work_started" -> WORK_STARTED
+                "work_submitted" -> WORK_SUBMITTED
+                "completion_requested" -> COMPLETION_REQUESTED
+                "complaint_resolved" -> COMPLAINT_RESOLVED
+                "complaint_reopened" -> COMPLAINT_REOPENED
+                "status_updated" -> STATUS_UPDATED
+                "complaint_withdrawn" -> COMPLAINT_WITHDRAWN
+                "system" -> SYSTEM
+                else -> runCatching { valueOf(raw.trim().uppercase()) }.getOrDefault(SYSTEM)
+            }
+        }
+    }
 }
 
 data class Notification(
