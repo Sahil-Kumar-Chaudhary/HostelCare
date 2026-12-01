@@ -38,6 +38,12 @@ const complaintSchema = new mongoose.Schema(
         `HC-${Date.now().toString().slice(-6)}`
     },
 
+    clientRequestId: {
+      type: String,
+      trim: true,
+      maxlength: 128
+    },
+
     student: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -184,6 +190,11 @@ const complaintSchema = new mongoose.Schema(
   {
     timestamps: true
   }
+);
+
+complaintSchema.index(
+  { clientRequestId: 1 },
+  { unique: true, sparse: true }
 );
 
 module.exports = mongoose.model("Complaint", complaintSchema);
