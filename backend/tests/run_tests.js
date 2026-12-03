@@ -1091,8 +1091,8 @@ async function runTests() {
     }
   });
 
-  // 16. Profile Update for Existing Student Account
-  await testAsync("Profile Update: Allows student with missing hostelName to save valid hostelName in MongoDB", async () => {
+  // 16. Profile Update Security & Scope Lock for Student Account
+  await testAsync("Profile Update: Preserves unchanged hostel scope and rejects self-service reassignment or empty hostelName", async () => {
     const origFindById = User.findById;
     const origFindOne = User.findOne;
     try {
@@ -1101,7 +1101,8 @@ async function runTests() {
         name: "Sahil Kumar",
         email: "sahil@gmail.com",
         role: "student",
-        hostelName: "", // initially missing
+        tenantId: "production",
+        hostelName: "Tagore Hostel",
         hostelBlock: "B",
         roomNumber: "927",
         save: function() { return Promise.resolve(this); }
@@ -1114,17 +1115,17 @@ async function runTests() {
       const routeLayer = profileRouter.stack.find(s => s.route && s.route.path === "/" && s.route.methods.put);
       const handler = routeLayer.route.stack[routeLayer.route.stack.length - 1].handle;
 
-      // 1. Valid update with hostelName
+      // 1. Valid update echoing unchanged hostelName/hostelBlock
       let statusCode = 200;
       let responseData = null;
       const mockReq = {
-        user: { userId: "legacy_user_1", role: "student" },
+        user: { userId: "legacy_user_1", role: "student", tenantId: "production" },
         body: {
           name: "Sahil Kumar Chaudhary",
           email: "sahil@gmail.com",
           hostelName: "Tagore Hostel",
           hostelBlock: "B",
-          roomNumber: "927"
+          roomNumber: "928"
         }
       };
       const mockRes = {
@@ -1133,14 +1134,35 @@ async function runTests() {
       };
 
       await handler(mockReq, mockRes);
-      assert.strictEqual(statusCode, 200, "Profile update should succeed with 200 OK");
-      assert.strictEqual(mockUser.hostelName, "Tagore Hostel", "User document should have updated hostelName");
+      assert.strictEqual(statusCode, 200, "Profile update should succeed with 200 OK when hostel scope is unchanged");
+      assert.strictEqual(mockUser.hostelName, "Tagore Hostel", "User document should preserve hostelName");
+      assert.strictEqual(mockUser.roomNumber, "928", "User document should update roomNumber");
       assert.strictEqual(responseData.user.hostelName, "Tagore Hostel");
 
-      // 2. Reject empty or whitespace-only hostelName
+      // 2. Reject self-service hostelName change with 403
+      let statusCodeCrossHostel = 200;
+      const mockReqCrossHostel = {
+        user: { userId: "legacy_user_1", role: "student", tenantId: "production" },
+        body: {
+          name: "Sahil Kumar Chaudhary",
+          email: "sahil@gmail.com",
+          hostelName: "Bose Hostel",
+          hostelBlock: "B",
+          roomNumber: "928"
+        }
+      };
+      const mockResCrossHostel = {
+        status: (code) => { statusCodeCrossHostel = code; return { json: () => {} }; },
+        json: () => {}
+      };
+      await handler(mockReqCrossHostel, mockResCrossHostel);
+      assert.strictEqual(statusCodeCrossHostel, 403, "Self-service hostelName reassignment must return 403");
+      assert.strictEqual(mockUser.hostelName, "Tagore Hostel", "hostelName must remain unchanged after rejected edit");
+
+      // 3. Reject empty or whitespace-only hostelName
       let statusCodeEmpty = 200;
       const mockReqEmpty = {
-        user: { userId: "legacy_user_1", role: "student" },
+        user: { userId: "legacy_user_1", role: "student", tenantId: "production" },
         body: {
           name: "Sahil Kumar",
           email: "sahil@gmail.com",

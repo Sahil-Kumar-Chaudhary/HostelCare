@@ -3,6 +3,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { isValidHostelForGender, getCanonicalHostelName, isChiefWardenUser } = require("../utils/hostelUtils");
+const { TENANT_IDS, resolveTenantId } = require("../utils/tenantUtils");
 
 const router = express.Router();
 
@@ -44,6 +45,18 @@ router.post("/register", async (req, res) => {
     if (role && role.toString().trim().toLowerCase() !== "student") {
       return res.status(400).json({
         message: "Public registration is only permitted for student accounts"
+      });
+    }
+
+    if (
+      req.body.tenantId !== undefined ||
+      req.body.isChiefWarden !== undefined ||
+      req.body.isActive !== undefined ||
+      req.body.wardenId !== undefined ||
+      req.body.staffId !== undefined
+    ) {
+      return res.status(403).json({
+        message: "Protected tenant or administrative privilege fields cannot be set during registration"
       });
     }
 
@@ -170,6 +183,7 @@ router.post("/register", async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const user = await User.create({
+      tenantId: TENANT_IDS.PRODUCTION,
       name: cleanName,
       studentId: cleanStudentId,
       gender: cleanGender,
@@ -185,13 +199,16 @@ router.post("/register", async (req, res) => {
       password: hashedPassword,
       acceptedTerms: true,
       acceptedTermsAt: new Date(),
-      role: "student"
+      role: "student",
+      isChiefWarden: false,
+      isActive: true
     });
 
     res.status(201).json({
       message: "Account created successfully",
       user: {
         id: user._id,
+        tenantId: resolveTenantId(user.tenantId),
         name: user.name,
         studentId: user.studentId,
         gender: user.gender,
@@ -277,10 +294,10 @@ router.post("/login", async (req, res) => {
       }
     }
 
-    // Deactivated staff check
-    if (user.role === "staff" && user.isActive === false) {
+    // Deactivated / inactive account check across all roles
+    if (user.isActive === false) {
       return res.status(403).json({
-        message: "This staff account has been deactivated. Please contact your hostel warden."
+        message: "This account has been deactivated. Please contact your hostel administrator."
       });
     }
 
@@ -292,10 +309,18 @@ router.post("/login", async (req, res) => {
       });
     }
 
+    const userTenantId = resolveTenantId(user.tenantId);
+    if (!userTenantId) {
+      return res.status(403).json({
+        message: "Account tenant configuration is invalid"
+      });
+    }
+
     const token = jwt.sign(
       {
         userId: user._id.toString(),
-        role: user.role
+        role: user.role,
+        tenantId: userTenantId
       },
       process.env.JWT_SECRET,
       {
@@ -308,6 +333,7 @@ router.post("/login", async (req, res) => {
       token,
       user: {
         id: user._id,
+        tenantId: userTenantId,
         name: user.name,
         studentId: user.studentId || "",
         staffId: user.staffId || "",
@@ -351,6 +377,9 @@ router.post("/change-password", auth, async (req, res) => {
     const user = await User.findById(req.user.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
+    }
+    if (user.isActive === false) {
+      return res.status(403).json({ message: "Account has been deactivated" });
     }
 
     const match = await bcrypt.compare(currentPassword, user.password);

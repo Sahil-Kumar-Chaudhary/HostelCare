@@ -1,7 +1,16 @@
 const mongoose = require("mongoose");
+const { TENANT_IDS, VALID_TENANTS } = require("../utils/tenantUtils");
 
 const userSchema = new mongoose.Schema(
   {
+    tenantId: {
+      type: String,
+      enum: VALID_TENANTS,
+      default: TENANT_IDS.PRODUCTION,
+      required: true,
+      trim: true,
+      index: true
+    },
     name: {
       type: String,
       required: true,

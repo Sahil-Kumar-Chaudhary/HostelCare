@@ -5,21 +5,33 @@ const User = require("../models/User");
 const Notification = require("../models/Notification");
 const auth = require("../middleware/auth");
 const { buildHostelRegex, buildBlockFilter, isChiefWardenUser, CHIEF_WARDEN_EMAIL } = require("../utils/hostelUtils");
+const {
+  formatComplaintTimeline,
+  populateDocumentTimeline
+} = require("../utils/complaintTimeline");
+const {
+  applyTenantFilter,
+  buildScopedWardenNotificationQuery,
+  isSameTenant,
+  resolveTenantId
+} = require("../utils/tenantUtils");
 
 const router = express.Router();
 
 /**
  * 1. GET /api/staff/tasks
- * Tasks strictly assigned to the authenticated staff member
+ * Tasks strictly assigned to the authenticated staff member within their tenant
  */
 router.get("/tasks", auth, auth.requireStaff, async (req, res) => {
   try {
     const { status } = req.query;
+    const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
 
-    const query = { assignedStaff: req.user.userId };
+    const baseQuery = { assignedStaff: req.user.userId };
     if (status && status !== "all") {
-      query.status = status.toLowerCase();
+      baseQuery.status = status.toLowerCase();
     }
+    const query = applyTenantFilter(baseQuery, actorTenantId);
 
     const [tasks, totalAssigned, inProgressCount, completedCount, pendingCount, pendingReviewCount] = await Promise.all([
       Complaint.find(query)
@@ -28,11 +40,11 @@ router.get("/tasks", auth, auth.requireStaff, async (req, res) => {
           path: "student",
           select: "name studentId phone roomNumber hostelBlock hostelName"
         }),
-      Complaint.countDocuments({ assignedStaff: req.user.userId }),
-      Complaint.countDocuments({ assignedStaff: req.user.userId, status: "in_progress" }),
-      Complaint.countDocuments({ assignedStaff: req.user.userId, status: "resolved" }),
-      Complaint.countDocuments({ assignedStaff: req.user.userId, status: "assigned" }),
-      Complaint.countDocuments({ assignedStaff: req.user.userId, status: "under_review" })
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: req.user.userId }, actorTenantId)),
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: req.user.userId, status: "in_progress" }, actorTenantId)),
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: req.user.userId, status: "resolved" }, actorTenantId)),
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: req.user.userId, status: "assigned" }, actorTenantId)),
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: req.user.userId, status: "under_review" }, actorTenantId))
     ]);
 
     const formattedTasks = tasks.map((t) => ({
@@ -87,6 +99,7 @@ router.get("/tasks", auth, auth.requireStaff, async (req, res) => {
  */
 router.get("/tasks/:id", auth, auth.requireStaff, async (req, res) => {
   try {
+    const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
     const task = await Complaint.findById(req.params.id)
       .populate({
         path: "student",
@@ -99,6 +112,10 @@ router.get("/tasks/:id", auth, auth.requireStaff, async (req, res) => {
 
     if (!task) {
       return res.status(404).json({ message: "Task not found" });
+    }
+
+    if (!isSameTenant(task.tenantId, actorTenantId)) {
+      return res.status(403).json({ message: "Access denied. Task belongs to another tenant." });
     }
 
     if (!task.assignedStaff || task.assignedStaff.toString() !== req.user.userId) {
@@ -136,10 +153,13 @@ router.get("/tasks/:id", auth, auth.requireStaff, async (req, res) => {
               hostelName: task.hostelName || task.student.hostelName || ""
             }
           : null,
-        timeline: task.timeline || []
+        timeline: formatComplaintTimeline(task.timeline)
       }
     });
   } catch (error) {
+    if (error.name === "CastError" || error.kind === "ObjectId") {
+      return res.status(404).json({ message: "Task not found" });
+    }
     console.error("Staff task details error:", error.message);
     res.status(500).json({ message: "Server error" });
   }
@@ -151,14 +171,21 @@ router.get("/tasks/:id", auth, auth.requireStaff, async (req, res) => {
  */
 router.patch("/tasks/:id/status", auth, auth.requireStaff, async (req, res) => {
   try {
+    const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
     const { status, workNotes } = req.body;
 
     const task = await Complaint.findById(req.params.id);
     if (!task) return res.status(404).json({ message: "Task not found" });
 
+    if (!isSameTenant(task.tenantId, actorTenantId)) {
+      return res.status(403).json({ message: "Access denied. Task belongs to another tenant." });
+    }
+
     if (!task.assignedStaff || task.assignedStaff.toString() !== req.user.userId) {
       return res.status(403).json({ message: "Access denied. Task is not assigned to you." });
     }
+
+    const taskTenantId = resolveTenantId(task.tenantId);
 
     if (status && ["in_progress"].includes(status.toLowerCase())) {
       task.status = status.toLowerCase();
@@ -175,17 +202,21 @@ router.patch("/tasks/:id/status", auth, auth.requireStaff, async (req, res) => {
     });
 
     await task.save();
+    await populateDocumentTimeline(task);
 
-    // Create notification for student when work starts
+    // Create notification for student in the same tenant when work starts
     try {
       if (task.student && mongoose.Types.ObjectId.isValid(task.student) && mongoose.Types.ObjectId.isValid(task._id)) {
-        const existingNotif = await Notification.findOne({
-          recipient: task.student,
-          type: "work_started",
-          complaintId: task._id
-        });
+        const existingNotif = await Notification.findOne(
+          applyTenantFilter({
+            recipient: task.student,
+            type: "work_started",
+            complaintId: task._id
+          }, taskTenantId)
+        );
         if (!existingNotif) {
           await Notification.create({
+            tenantId: taskTenantId,
             recipient: task.student,
             title: "Work Started",
             message: `Maintenance staff has started work on ticket ${task.ticketId || ""}.`,
@@ -202,9 +233,13 @@ router.patch("/tasks/:id/status", auth, auth.requireStaff, async (req, res) => {
       success: true,
       message: "Task progress updated",
       status: task.status,
-      workNotes: task.workNotes
+      workNotes: task.workNotes,
+      timeline: formatComplaintTimeline(task.timeline)
     });
   } catch (error) {
+    if (error.name === "CastError" || error.kind === "ObjectId") {
+      return res.status(404).json({ message: "Task not found" });
+    }
     console.error("Staff update task error:", error.message);
     res.status(500).json({ message: "Server error" });
   }
@@ -216,14 +251,21 @@ router.patch("/tasks/:id/status", auth, auth.requireStaff, async (req, res) => {
  */
 router.post("/tasks/:id/complete", auth, auth.requireStaff, async (req, res) => {
   try {
+    const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
     const { completionNotes, completionPhotoUrl } = req.body;
 
     const task = await Complaint.findById(req.params.id);
     if (!task) return res.status(404).json({ message: "Task not found" });
 
+    if (!isSameTenant(task.tenantId, actorTenantId)) {
+      return res.status(403).json({ message: "Access denied. Task belongs to another tenant." });
+    }
+
     if (!task.assignedStaff || task.assignedStaff.toString() !== req.user.userId) {
       return res.status(403).json({ message: "Access denied. Task is not assigned to you." });
     }
+
+    const taskTenantId = resolveTenantId(task.tenantId);
 
     if (completionPhotoUrl) {
       task.completionPhotoUrl = completionPhotoUrl;
@@ -241,25 +283,26 @@ router.post("/tasks/:id/complete", auth, auth.requireStaff, async (req, res) => 
     });
 
     await task.save();
+    await populateDocumentTimeline(task);
 
-    // Create notification for Warden(s) of this hostel
+    // Create notification ONLY for active Wardens in the SAME tenant covering this hostel/block
     try {
       if (mongoose.Types.ObjectId.isValid(task.student) && mongoose.Types.ObjectId.isValid(task._id)) {
         const student = await User.findById(task.student);
-        const hostelName = task.hostelName || (student && student.hostelName);
-        if (hostelName) {
+        const validStudentSameTenant = !student || isSameTenant(student.tenantId, taskTenantId);
+        const hostelName = task.hostelName || (validStudentSameTenant && student ? student.hostelName : "");
+        if (hostelName && validStudentSameTenant) {
           const hostelRegex = buildHostelRegex(hostelName);
-          const wardens = await User.find({
-            role: "warden",
-            $or: [
-              { isChiefWarden: true },
-              { email: CHIEF_WARDEN_EMAIL },
-              { hostelName: { $regex: hostelRegex } }
-            ]
-          });
+          const wardens = await User.find(
+            buildScopedWardenNotificationQuery(hostelRegex, taskTenantId, CHIEF_WARDEN_EMAIL)
+          );
           for (const w of wardens) {
+            if (!isSameTenant(w.tenantId, taskTenantId) || w.isActive === false) {
+              continue;
+            }
             const isChief = isChiefWardenUser(w);
             if (!isChief) {
+              if (!w.hostelName || !w.hostelName.trim()) continue;
               if (w.hostelBlock && w.hostelBlock.trim() && w.hostelBlock.trim().toLowerCase() !== "all") {
                 const blockRegex = buildBlockFilter(w.hostelBlock);
                 if (blockRegex && !blockRegex.test(task.hostelBlock || "")) {
@@ -268,13 +311,16 @@ router.post("/tasks/:id/complete", auth, auth.requireStaff, async (req, res) => 
               }
             }
 
-            const existingWardenNotif = await Notification.findOne({
-              recipient: w._id,
-              type: "completion_requested",
-              complaintId: task._id
-            });
+            const existingWardenNotif = await Notification.findOne(
+              applyTenantFilter({
+                recipient: w._id,
+                type: "completion_requested",
+                complaintId: task._id
+              }, taskTenantId)
+            );
             if (!existingWardenNotif) {
               await Notification.create({
+                tenantId: taskTenantId,
                 recipient: w._id,
                 title: `Completion Review: ${task.title}`,
                 message: `Staff member completed work on ${task.ticketId} in ${task.hostelName || hostelName}, Room ${task.roomNumber}. Review and resolve.`,
@@ -289,16 +335,19 @@ router.post("/tasks/:id/complete", auth, auth.requireStaff, async (req, res) => 
       console.warn("Notification error:", notifErr.message);
     }
 
-    // Create notification for Student
+    // Create notification for Student within the same tenant
     try {
       if (task.student && mongoose.Types.ObjectId.isValid(task.student) && mongoose.Types.ObjectId.isValid(task._id)) {
-        const existingStudentNotif = await Notification.findOne({
-          recipient: task.student,
-          type: "work_submitted",
-          complaintId: task._id
-        });
+        const existingStudentNotif = await Notification.findOne(
+          applyTenantFilter({
+            recipient: task.student,
+            type: "work_submitted",
+            complaintId: task._id
+          }, taskTenantId)
+        );
         if (!existingStudentNotif) {
           await Notification.create({
+            tenantId: taskTenantId,
             recipient: task.student,
             title: "Work Submitted for Review",
             message: `Work on ticket ${task.ticketId || ""} has been completed by staff and submitted for warden review.`,
@@ -314,9 +363,13 @@ router.post("/tasks/:id/complete", auth, auth.requireStaff, async (req, res) => 
     res.json({
       success: true,
       message: "Work submitted for completion review",
-      status: task.status
+      status: task.status,
+      timeline: formatComplaintTimeline(task.timeline)
     });
   } catch (error) {
+    if (error.name === "CastError" || error.kind === "ObjectId") {
+      return res.status(404).json({ message: "Task not found" });
+    }
     console.error("Staff complete task error:", error.message);
     res.status(500).json({ message: "Server error" });
   }

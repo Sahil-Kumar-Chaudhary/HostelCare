@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { TENANT_IDS, VALID_TENANTS } = require("../utils/tenantUtils");
 
 const timelineSchema = new mongoose.Schema(
   {
@@ -31,6 +32,14 @@ const timelineSchema = new mongoose.Schema(
 
 const complaintSchema = new mongoose.Schema(
   {
+    tenantId: {
+      type: String,
+      enum: VALID_TENANTS,
+      default: TENANT_IDS.PRODUCTION,
+      required: true,
+      trim: true,
+      index: true
+    },
     ticketId: {
       type: String,
       unique: true,

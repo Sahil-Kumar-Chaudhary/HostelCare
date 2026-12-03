@@ -1,7 +1,17 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const aiProviderManager = require('../services/aiProviderManager');
 const Complaint = require('../models/Complaint');
+const User = require('../models/User');
+const { isComplaintAuthorized } = require('../utils/hostelUtils');
+const {
+    applyTenantFilter,
+    isSameTenant,
+    resolveTenantId,
+    resolveUserById,
+    canQueryUserModel
+} = require('../utils/tenantUtils');
 
 const router = express.Router();
 
@@ -18,19 +28,95 @@ router.get('/status', auth, (req, res) => {
     }
 });
 
-router.post('/analyze-complaint', auth, async (req, res) => {
+async function resolveActorForAiRoute(req) {
+    if (!req.user || !req.user.userId) return null;
+    if (req.user._verifiedUser) {
+        return {
+            _id: req.user.userId,
+            role: req.user.role,
+            tenantId: resolveTenantId(req.user.tenantId),
+            isChiefWarden: Boolean(req.user.isChiefWarden),
+            hostelName: req.user.hostelName || '',
+            hostelBlock: req.user.hostelBlock || '',
+            isActive: req.user.isActive !== false
+        };
+    }
+
+    if (canQueryUserModel(User)) {
+        const dbUser = await resolveUserById(User, req.user.userId, '-password');
+        if (!dbUser) return null;
+        return dbUser;
+    }
+
+    // Unit-test direct handler call without DB connection
+    return {
+        _id: req.user.userId,
+        role: req.user.role,
+        tenantId: resolveTenantId(req.user.tenantId),
+        isChiefWarden: Boolean(req.user.isChiefWarden),
+        hostelName: req.user.hostelName || '',
+        hostelBlock: req.user.hostelBlock || '',
+        isActive: req.user.isActive !== false
+    };
+}
+
+function isActorAuthorizedForAiComplaint(actor, complaint) {
+    if (!actor || !complaint) return false;
+    if (!isSameTenant(complaint.tenantId, actor.tenantId)) {
+        return false;
+    }
+
+    const role = String(actor.role || '').trim().toLowerCase();
+    const actorId = actor._id ? actor._id.toString() : '';
+
+    if (role === 'student') {
+        const ownerId = complaint.student && complaint.student._id
+            ? complaint.student._id.toString()
+            : (complaint.student ? complaint.student.toString() : '');
+        return Boolean(ownerId && ownerId === actorId);
+    }
+
+    if (role === 'warden') {
+        return isComplaintAuthorized(complaint, actor);
+    }
+
+    if (role === 'staff') {
+        const staffId = complaint.assignedStaff && complaint.assignedStaff._id
+            ? complaint.assignedStaff._id.toString()
+            : (complaint.assignedStaff ? complaint.assignedStaff.toString() : '');
+        return Boolean(staffId && staffId === actorId);
+    }
+
+    return false;
+}
+
+const analyzeComplaintHandler = async (req, res) => {
     try {
         const { complaintId, title, description, category, image } = req.body;
 
+        const actor = await resolveActorForAiRoute(req);
+        if (!actor) {
+            return res.status(401).json({ message: "Authentication required" });
+        }
+        if (actor.isActive === false) {
+            return res.status(403).json({ message: "Account has been deactivated" });
+        }
+        if (!resolveTenantId(actor.tenantId)) {
+            return res.status(401).json({ message: "Account tenant configuration is invalid" });
+        }
+
         if (complaintId) {
+            if (!mongoose.Types.ObjectId.isValid(complaintId)) {
+                return res.status(404).json({ message: "Complaint not found" });
+            }
+
             // Flow: analyze an existing complaint by complaintId
             const complaint = await Complaint.findById(complaintId);
             if (!complaint) {
                 return res.status(404).json({ message: "Complaint not found" });
             }
 
-            // Verify ownership or staff/admin/warden role
-            if (complaint.student.toString() !== req.user.userId && req.user.role !== 'admin' && req.user.role !== 'staff' && req.user.role !== 'warden') {
+            if (!isActorAuthorizedForAiComplaint(actor, complaint)) {
                 return res.status(403).json({ message: "Not authorized to analyze this complaint" });
             }
 
@@ -66,15 +152,16 @@ router.post('/analyze-complaint', auth, async (req, res) => {
                 });
             }
 
-            // Atomic claim to prevent concurrent duplicate processing
-            const claimQuery = { _id: complaintId };
+            // Atomic claim scoped to complaint and tenant to prevent concurrent duplicate processing
+            const baseClaimQuery = { _id: complaintId };
             if (!req.body.forceRetry) {
-                claimQuery.$or = [
+                baseClaimQuery.$or = [
                     { aiStatus: { $in: ['not_started', 'failed', null] } },
                     { aiSummary: { $in: ['', null] } },
                     { updatedAt: { $lt: new Date(Date.now() - 30000) } }
                 ];
             }
+            const claimQuery = applyTenantFilter(baseClaimQuery, actor.tenantId);
 
             const claimedComplaint = await Complaint.findOneAndUpdate(
                 claimQuery,
@@ -169,6 +256,9 @@ router.post('/analyze-complaint', auth, async (req, res) => {
         console.error("AI Analysis Route Error:", error);
         res.status(500).json({ message: "Server error during analysis" });
     }
-});
+};
+
+router.post('/analyze-complaint', auth, analyzeComplaintHandler);
+router.analyzeComplaintHandler = analyzeComplaintHandler;
 
 module.exports = router;

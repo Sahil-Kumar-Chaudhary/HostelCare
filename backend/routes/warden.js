@@ -16,45 +16,39 @@ const {
   getCanonicalHostelName,
   ALL_CAMPUS_HOSTELS,
   CHIEF_WARDEN_EMAIL,
-  isChiefWardenUser
+  isChiefWardenUser,
+  isComplaintAuthorized,
+  isStaffAuthorizedForWarden
 } = require("../utils/hostelUtils");
 const {
   generateUniqueWardenId,
   generateUniqueStaffId,
   generateSecureTemporaryPassword
 } = require("../utils/idGenerator");
+const {
+  formatComplaintTimeline,
+  populateDocumentTimeline
+} = require("../utils/complaintTimeline");
+const {
+  TENANT_IDS,
+  applyTenantFilter,
+  buildTenantFilter,
+  isSameTenant,
+  resolveTenantId
+} = require("../utils/tenantUtils");
 
 const router = express.Router();
 
-function isComplaintAuthorized(complaint, warden, studentIds) {
-  if (!complaint) return false;
-
-  // Campus-wide authorization: Chief Warden has unrestricted access to all complaints across all 20 hostels
-  if (isChiefWardenUser(warden)) {
-    return true;
+function sendWardenRouteError(res, logLabel, error, notFoundMessage = "Resource not found") {
+  if (error && (error.name === "CastError" || error.kind === "ObjectId")) {
+    return res.status(404).json({ message: notFoundMessage });
   }
-
-  const resolvedHostel = complaint.hostelName && complaint.hostelName.trim()
-    ? complaint.hostelName.trim()
-    : (complaint.student && complaint.student.hostelName ? complaint.student.hostelName.trim() : "");
-
-  // 1. If a complaint has no hostel name, it must not be visible to any Warden until properly assigned.
-  if (!resolvedHostel) {
-    return false;
-  }
-
-  // 2. Direct match on complaint.hostelName with format flexibility (e.g., BH-1 vs BH1):
-  // A Warden for "Hostel A" must never see complaints from "Hostel B".
-  if (!isHostelMatch(resolvedHostel, warden.hostelName)) {
-    return false;
-  }
-
-  // 3. Hostel name matches! Now check block authorization if warden has a specific block assigned.
-  return checkBlockAuthorized(complaint, warden);
+  console.error(`${logLabel}:`, error.message);
+  return res.status(error.status || 500).json({ message: error.message || "Server error" });
 }
 
 /**
- * Helper to resolve the authenticated Warden's authorized scope
+ * Helper to resolve the authenticated Warden's authorized tenant and hostel/block scope
  */
 async function getWardenScope(wardenId) {
   const warden = await User.findById(wardenId).select("-password");
@@ -64,16 +58,30 @@ async function getWardenScope(wardenId) {
     throw error;
   }
 
+  if (warden.isActive === false) {
+    const error = new Error("Warden account has been deactivated");
+    error.status = 403;
+    throw error;
+  }
+
+  const tenantId = resolveTenantId(warden.tenantId);
+  if (!tenantId) {
+    const error = new Error("Warden account has invalid tenant configuration.");
+    error.status = 403;
+    throw error;
+  }
+  const tenantFilter = buildTenantFilter(tenantId);
   const isChief = isChiefWardenUser(warden);
 
   if (isChief) {
-    // Explicit server-side campus-wide scope: Chief Warden manages all 20 hostels across all blocks
-    const studentIds = await User.find({ role: "student" }).distinct("_id");
-    const complaintQuery = {}; // Unrestricted campus-wide complaint query
+    // Explicit server-side scope: Chief Warden manages campus hostels strictly within their own tenant
+    const studentIds = await User.find(applyTenantFilter({ role: "student" }, tenantId)).distinct("_id");
+    const complaintQuery = { ...tenantFilter };
     return {
       warden,
+      tenantId,
       isChiefWarden: true,
-      cleanHostelName: "All Hostels (Campus-Wide)",
+      cleanHostelName: tenantId === TENANT_IDS.PLAY_DEMO ? (warden.hostelName || "Play-Demo") : "All Hostels (Campus-Wide)",
       studentIds,
       complaintQuery,
       hostelRegex: null
@@ -91,15 +99,23 @@ async function getWardenScope(wardenId) {
   const cleanHostelName = warden.hostelName.trim();
   const hostelRegex = buildHostelRegex(cleanHostelName);
 
-  const studentIds = await User.find({
-    role: "student",
-    hostelName: { $regex: hostelRegex }
-  }).distinct("_id");
+  const studentIds = await User.find(
+    applyTenantFilter(
+      {
+        role: "student",
+        hostelName: { $regex: hostelRegex }
+      },
+      tenantId
+    )
+  ).distinct("_id");
 
-  const complaintQuery = {
-    student: { $in: studentIds },
-    hostelName: { $regex: hostelRegex }
-  };
+  const complaintQuery = applyTenantFilter(
+    {
+      student: { $in: studentIds },
+      hostelName: { $regex: hostelRegex }
+    },
+    tenantId
+  );
 
   if (warden.hostelBlock && warden.hostelBlock.trim() && warden.hostelBlock.trim().toLowerCase() !== "all") {
     const blockRegex = buildBlockFilter(warden.hostelBlock);
@@ -108,7 +124,7 @@ async function getWardenScope(wardenId) {
     }
   }
 
-  return { warden, isChiefWarden: false, cleanHostelName, studentIds, complaintQuery, hostelRegex };
+  return { warden, tenantId, isChiefWarden: false, cleanHostelName, studentIds, complaintQuery, hostelRegex };
 }
 
 /**
@@ -219,13 +235,16 @@ router.get("/dashboard", auth, auth.requireWarden, async (req, res) => {
  */
 router.get("/complaints", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { complaintQuery, isChiefWarden, cleanHostelName } = await getWardenScope(req.user.userId);
+    const { complaintQuery, isChiefWarden, cleanHostelName, tenantId } = await getWardenScope(req.user.userId);
     const { search, status, category, priority, hostelName } = req.query;
 
     const query = { ...complaintQuery };
 
-    // Explicit hostel filter (e.g., Chief Warden filtering to a specific hostel)
+    // Explicit hostel filter: only Chief Warden can pivot across hostels inside their tenant
     if (hostelName && hostelName !== "all") {
+      if (!isChiefWarden && !isHostelMatch(hostelName, cleanHostelName)) {
+        return res.status(403).json({ message: "Access denied. Cannot filter complaints outside your authorized hostel." });
+      }
       query.hostelName = { $regex: buildHostelRegex(hostelName) };
     }
 
@@ -255,14 +274,15 @@ router.get("/complaints", auth, auth.requireWarden, async (req, res) => {
       const cleanSearch = search.trim();
       const searchRegex = new RegExp(escapeRegex(cleanSearch), "i");
 
-      // Also find students matching name
+      // Also find students matching name strictly inside the same tenant
       const studentFilter = { role: "student", name: searchRegex };
       if (!isChiefWarden) {
         studentFilter.hostelName = { $regex: buildHostelRegex(cleanHostelName) };
       }
-      const matchingStudentIds = await User.find(studentFilter).distinct("_id");
+      const matchingStudentIds = await User.find(applyTenantFilter(studentFilter, tenantId)).distinct("_id");
 
       query.$and = [
+        ...(Array.isArray(query.$and) ? query.$and : []),
         {
           $or: [
             { title: searchRegex },
@@ -401,17 +421,11 @@ router.get("/complaints/:id", auth, auth.requireWarden, async (req, res) => {
               phone: complaint.assignedStaff.phone || ""
             }
           : null,
-        timeline: (complaint.timeline || []).map((t) => ({
-          status: t.status,
-          note: t.note || "",
-          createdAt: t.createdAt,
-          updatedBy: t.updatedBy ? { name: t.updatedBy.name, role: t.updatedBy.role } : null
-        }))
+        timeline: formatComplaintTimeline(complaint.timeline)
       }
     });
   } catch (error) {
-    console.error("Warden complaint details error:", error.message);
-    res.status(error.status || 500).json({ message: error.message || "Server error" });
+    sendWardenRouteError(res, "Warden complaint details error", error, "Complaint not found");
   }
 });
 
@@ -421,7 +435,7 @@ router.get("/complaints/:id", auth, auth.requireWarden, async (req, res) => {
  */
 router.patch("/complaints/:id/status", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { warden, studentIds } = await getWardenScope(req.user.userId);
+    const { warden, tenantId } = await getWardenScope(req.user.userId);
     const { status, note, resolutionNote } = req.body;
 
     const allowedStatuses = ["submitted", "under_review", "assigned", "in_progress", "resolved"];
@@ -436,10 +450,11 @@ router.patch("/complaints/:id/status", auth, auth.requireWarden, async (req, res
       return res.status(404).json({ message: "Complaint not found" });
     }
 
-    if (!isComplaintAuthorized(complaint, warden, studentIds)) {
+    if (!isComplaintAuthorized(complaint, warden)) {
       return res.status(403).json({ message: "Access denied. Complaint is outside authorized hostel scope." });
     }
 
+    const complaintTenantId = resolveTenantId(complaint.tenantId || tenantId);
     const normalizedStatus = status.toLowerCase();
     complaint.status = normalizedStatus;
 
@@ -455,8 +470,9 @@ router.patch("/complaints/:id/status", auth, auth.requireWarden, async (req, res
     });
 
     await complaint.save();
+    await populateDocumentTimeline(complaint);
 
-    // Create notification for the student and assigned staff
+    // Create notification for the student and assigned staff strictly inside the same tenant
     try {
       const studentNotifType = normalizedStatus === "resolved" ? "complaint_resolved" : (normalizedStatus === "in_progress" ? "complaint_reopened" : "status_updated");
       const studentTitle = normalizedStatus === "resolved" ? "Complaint Resolved" : (normalizedStatus === "in_progress" ? "Complaint In Progress" : "Complaint Status Updated");
@@ -464,14 +480,17 @@ router.patch("/complaints/:id/status", auth, auth.requireWarden, async (req, res
         ? `Your complaint "${complaint.title}" has been resolved. Note: ${complaint.resolutionNote || "Work verified by Warden."}`
         : `Your complaint "${complaint.title}" is now marked as ${normalizedStatus.replace("_", " ")}.`;
 
-      const existingStudentNotif = await Notification.findOne({
-        recipient: complaint.student,
-        type: studentNotifType,
-        complaintId: complaint._id,
-        createdAt: { $gte: new Date(Date.now() - 30000) }
-      });
+      const existingStudentNotif = await Notification.findOne(
+        applyTenantFilter({
+          recipient: complaint.student,
+          type: studentNotifType,
+          complaintId: complaint._id,
+          createdAt: { $gte: new Date(Date.now() - 30000) }
+        }, complaintTenantId)
+      );
       if (!existingStudentNotif) {
         await Notification.create({
+          tenantId: complaintTenantId,
           recipient: complaint.student,
           title: studentTitle,
           message: studentMsg,
@@ -487,14 +506,17 @@ router.patch("/complaints/:id/status", auth, auth.requireWarden, async (req, res
           ? `Work on ticket ${complaint.ticketId || "task"} has been verified and resolved by Warden.`
           : `Warden updated ticket ${complaint.ticketId || "task"} status to ${normalizedStatus.replace("_", " ")}: ${note || "Please check details."}`;
 
-        const existingStaffNotif = await Notification.findOne({
-          recipient: complaint.assignedStaff,
-          type: staffNotifType,
-          complaintId: complaint._id,
-          createdAt: { $gte: new Date(Date.now() - 30000) }
-        });
+        const existingStaffNotif = await Notification.findOne(
+          applyTenantFilter({
+            recipient: complaint.assignedStaff,
+            type: staffNotifType,
+            complaintId: complaint._id,
+            createdAt: { $gte: new Date(Date.now() - 30000) }
+          }, complaintTenantId)
+        );
         if (!existingStaffNotif) {
           await Notification.create({
+            tenantId: complaintTenantId,
             recipient: complaint.assignedStaff,
             title: staffTitle,
             message: staffMsg,
@@ -511,21 +533,21 @@ router.patch("/complaints/:id/status", auth, auth.requireWarden, async (req, res
       success: true,
       message: "Complaint status updated successfully",
       status: complaint.status,
-      resolutionNote: complaint.resolutionNote
+      resolutionNote: complaint.resolutionNote,
+      timeline: formatComplaintTimeline(complaint.timeline)
     });
   } catch (error) {
-    console.error("Warden update status error:", error.message);
-    res.status(error.status || 500).json({ message: error.message || "Server error" });
+    sendWardenRouteError(res, "Warden update status error", error, "Complaint not found");
   }
 });
 
 /**
  * 5. POST /api/warden/complaints/:id/assign
- * Assign complaint to an active scoped staff member
+ * Assign complaint to an active scoped staff member within the same tenant
  */
 router.post("/complaints/:id/assign", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { studentIds, cleanHostelName, warden } = await getWardenScope(req.user.userId);
+    const { warden, tenantId } = await getWardenScope(req.user.userId);
     const { staffId, instructions } = req.body;
 
     if (!staffId) {
@@ -537,11 +559,11 @@ router.post("/complaints/:id/assign", auth, auth.requireWarden, async (req, res)
       return res.status(404).json({ message: "Complaint not found" });
     }
 
-    if (!isComplaintAuthorized(complaint, warden, studentIds)) {
+    if (!isComplaintAuthorized(complaint, warden)) {
       return res.status(403).json({ message: "Access denied. Complaint is outside authorized hostel scope." });
     }
 
-    // Verify staff exists, belongs to warden's hostel, is staff role, and active
+    // Verify staff exists, belongs to same tenant and warden's authorized hostel/block, is staff role, and active
     const staff = await User.findById(staffId);
     if (!staff || staff.role !== "staff") {
       return res.status(400).json({ message: "Invalid staff member selected" });
@@ -551,10 +573,11 @@ router.post("/complaints/:id/assign", auth, auth.requireWarden, async (req, res)
       return res.status(400).json({ message: "Selected staff member is inactive and cannot be assigned tasks" });
     }
 
-    if (staff.hostelName && !isHostelMatch(staff.hostelName, cleanHostelName)) {
-      return res.status(403).json({ message: "Staff member does not belong to your authorized hostel" });
+    if (!isStaffAuthorizedForWarden(staff, warden)) {
+      return res.status(403).json({ message: "Staff member does not belong to your authorized tenant or hostel scope" });
     }
 
+    const complaintTenantId = resolveTenantId(complaint.tenantId || tenantId);
     complaint.assignedStaff = staff._id;
     complaint.assignmentInstructions = instructions ? instructions.trim() : "";
     complaint.status = "assigned";
@@ -566,17 +589,21 @@ router.post("/complaints/:id/assign", auth, auth.requireWarden, async (req, res)
     });
 
     await complaint.save();
+    await populateDocumentTimeline(complaint);
 
-    // Create notifications for staff and student with deduplication
+    // Create notifications for staff and student strictly within tenant with deduplication
     try {
       if (mongoose.Types.ObjectId.isValid(staff._id) && mongoose.Types.ObjectId.isValid(complaint._id)) {
-        const existingStaffNotif = await Notification.findOne({
-          recipient: staff._id,
-          type: "complaint_assigned",
-          complaintId: complaint._id
-        });
+        const existingStaffNotif = await Notification.findOne(
+          applyTenantFilter({
+            recipient: staff._id,
+            type: "complaint_assigned",
+            complaintId: complaint._id
+          }, complaintTenantId)
+        );
         if (!existingStaffNotif) {
           await Notification.create({
+            tenantId: complaintTenantId,
             recipient: staff._id,
             title: "Task Assigned",
             message: `You have been assigned to ${complaint.ticketId || "complaint"} (${complaint.title}).`,
@@ -587,13 +614,16 @@ router.post("/complaints/:id/assign", auth, auth.requireWarden, async (req, res)
       }
 
       if (mongoose.Types.ObjectId.isValid(complaint.student) && mongoose.Types.ObjectId.isValid(complaint._id)) {
-        const existingStudentNotif = await Notification.findOne({
-          recipient: complaint.student,
-          type: "complaint_assigned",
-          complaintId: complaint._id
-        });
+        const existingStudentNotif = await Notification.findOne(
+          applyTenantFilter({
+            recipient: complaint.student,
+            type: "complaint_assigned",
+            complaintId: complaint._id
+          }, complaintTenantId)
+        );
         if (!existingStudentNotif) {
           await Notification.create({
+            tenantId: complaintTenantId,
             recipient: complaint.student,
             title: "Staff Assigned to Your Complaint",
             message: `${staff.name} (${staff.department || "Staff"}) has been assigned to your complaint "${complaint.title}".`,
@@ -614,11 +644,11 @@ router.post("/complaints/:id/assign", auth, auth.requireWarden, async (req, res)
         name: staff.name,
         department: staff.department || ""
       },
-      status: complaint.status
+      status: complaint.status,
+      timeline: formatComplaintTimeline(complaint.timeline)
     });
   } catch (error) {
-    console.error("Warden assign complaint error:", error.message);
-    res.status(error.status || 500).json({ message: error.message || "Server error" });
+    sendWardenRouteError(res, "Warden assign complaint error", error, "Complaint or staff member not found");
   }
 });
 
@@ -628,25 +658,34 @@ router.post("/complaints/:id/assign", auth, auth.requireWarden, async (req, res)
  */
 router.get("/staff", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { isChiefWarden, cleanHostelName } = await getWardenScope(req.user.userId);
+    const { warden, isChiefWarden, cleanHostelName, tenantId } = await getWardenScope(req.user.userId);
     const { filter, search, hostelName } = req.query;
 
-    const query = { role: "staff" };
+    const baseQuery = { role: "staff" };
     if (!isChiefWarden) {
-      query.hostelName = { $regex: buildHostelRegex(cleanHostelName) };
+      if (hostelName && hostelName !== "all" && !isHostelMatch(hostelName, cleanHostelName)) {
+        return res.status(403).json({ message: "Access denied. Cannot query staff outside your authorized hostel." });
+      }
+      baseQuery.hostelName = { $regex: buildHostelRegex(cleanHostelName) };
+      if (warden.hostelBlock && warden.hostelBlock.trim() && warden.hostelBlock.trim().toLowerCase() !== "all") {
+        const blockRegex = buildBlockFilter(warden.hostelBlock);
+        if (blockRegex) {
+          baseQuery.hostelBlock = { $regex: blockRegex };
+        }
+      }
     } else if (hostelName && hostelName !== "all") {
-      query.hostelName = { $regex: buildHostelRegex(hostelName) };
+      baseQuery.hostelName = { $regex: buildHostelRegex(hostelName) };
     }
 
     if (filter === "active") {
-      query.isActive = { $ne: false };
+      baseQuery.isActive = { $ne: false };
     } else if (filter === "inactive") {
-      query.isActive = false;
+      baseQuery.isActive = false;
     }
 
     if (search && search.trim()) {
       const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
-      query.$or = [
+      baseQuery.$or = [
         { name: searchRegex },
         { department: searchRegex },
         { staffId: searchRegex },
@@ -655,16 +694,18 @@ router.get("/staff", auth, auth.requireWarden, async (req, res) => {
       ];
     }
 
-    const staffList = await User.find(query).select("-password").sort({ createdAt: -1 });
+    const staffList = await User.find(applyTenantFilter(baseQuery, tenantId))
+      .select("-password")
+      .sort({ createdAt: -1 });
 
-    // Calculate assignment statistics for each staff member
+    // Calculate tenant-scoped assignment statistics for each staff member
     const staffWithMetrics = await Promise.all(
       staffList.map(async (s) => {
         const [totalAssigned, completedCount, inProgressCount, pendingCount] = await Promise.all([
-          Complaint.countDocuments({ assignedStaff: s._id }),
-          Complaint.countDocuments({ assignedStaff: s._id, status: "resolved" }),
-          Complaint.countDocuments({ assignedStaff: s._id, status: "in_progress" }),
-          Complaint.countDocuments({ assignedStaff: s._id, status: "assigned" })
+          Complaint.countDocuments(applyTenantFilter({ assignedStaff: s._id }, tenantId)),
+          Complaint.countDocuments(applyTenantFilter({ assignedStaff: s._id, status: "resolved" }, tenantId)),
+          Complaint.countDocuments(applyTenantFilter({ assignedStaff: s._id, status: "in_progress" }, tenantId)),
+          Complaint.countDocuments(applyTenantFilter({ assignedStaff: s._id, status: "assigned" }, tenantId))
         ]);
 
         return {
@@ -698,12 +739,22 @@ router.get("/staff", auth, auth.requireWarden, async (req, res) => {
 
 /**
  * 7. POST /api/warden/staff
- * Warden creates a staff account scoped to their authorized hostel (or any campus hostel for Chief Warden)
+ * Warden creates a staff account scoped strictly to their authorized tenant and hostel/block scope
  */
 router.post("/staff", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { warden, isChiefWarden, cleanHostelName } = await getWardenScope(req.user.userId);
+    const { warden, isChiefWarden, cleanHostelName, tenantId } = await getWardenScope(req.user.userId);
     const { name, email, phone, department, hostelBlock, hostelName, password } = req.body;
+
+    if (
+      req.body.tenantId !== undefined ||
+      req.body.role !== undefined ||
+      req.body.isChiefWarden !== undefined
+    ) {
+      return res.status(403).json({
+        message: "Protected tenant, role, or privilege fields cannot be set manually"
+      });
+    }
 
     if (!name || !email || !password || !department) {
       return res.status(400).json({
@@ -718,17 +769,38 @@ router.post("/staff", auth, auth.requireWarden, async (req, res) => {
     const cleanBlock = hostelBlock ? hostelBlock.trim() : warden.hostelBlock || "";
 
     let targetHostel = cleanHostelName;
-    if (isChiefWarden) {
+    if (!isChiefWarden) {
+      if (hostelName && hostelName.trim() && !isHostelMatch(hostelName.trim(), cleanHostelName)) {
+        return res.status(403).json({
+          message: "Access denied. Cannot create staff outside your assigned hostel."
+        });
+      }
+      if (
+        warden.hostelBlock &&
+        warden.hostelBlock.trim() &&
+        warden.hostelBlock.trim().toLowerCase() !== "all" &&
+        cleanBlock &&
+        !checkBlockAuthorized({ hostelBlock: cleanBlock }, warden)
+      ) {
+        return res.status(403).json({
+          message: "Access denied. Cannot create staff outside your assigned hostel block."
+        });
+      }
+    } else if (isChiefWarden) {
       if (hostelName && hostelName.trim()) {
-        const canonical = getCanonicalHostelName(hostelName.trim());
-        if (!ALL_CAMPUS_HOSTELS.includes(canonical)) {
-          return res.status(400).json({
-            message: `Invalid hostel name. Allowed campus hostels: ${ALL_CAMPUS_HOSTELS.join(", ")}`
-          });
+        if (tenantId === TENANT_IDS.PLAY_DEMO) {
+          targetHostel = hostelName.trim();
+        } else {
+          const canonical = getCanonicalHostelName(hostelName.trim());
+          if (!ALL_CAMPUS_HOSTELS.includes(canonical)) {
+            return res.status(400).json({
+              message: `Invalid hostel name. Allowed campus hostels: ${ALL_CAMPUS_HOSTELS.join(", ")}`
+            });
+          }
+          targetHostel = canonical;
         }
-        targetHostel = canonical;
       } else {
-        targetHostel = "BH-1";
+        targetHostel = tenantId === TENANT_IDS.PLAY_DEMO ? cleanHostelName : "BH-1";
       }
     }
 
@@ -760,6 +832,7 @@ router.post("/staff", auth, auth.requireWarden, async (req, res) => {
     const hashedPassword = await bcrypt.hash(tempPassword, 10);
 
     const staff = await User.create({
+      tenantId,
       name: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
@@ -769,6 +842,7 @@ router.post("/staff", auth, auth.requireWarden, async (req, res) => {
       hostelBlock: cleanBlock,
       password: hashedPassword,
       role: "staff",
+      isChiefWarden: false,
       isActive: true,
       mustChangePassword: true,
       acceptedTerms: true
@@ -779,6 +853,7 @@ router.post("/staff", auth, auth.requireWarden, async (req, res) => {
       message: "Staff member created successfully",
       staff: {
         id: staff._id.toString(),
+        tenantId: resolveTenantId(staff.tenantId),
         staffId: staff.staffId,
         name: staff.name,
         email: staff.email,
@@ -820,27 +895,27 @@ router.post("/wardens", auth, auth.requireWarden, async (req, res) => {
 
 /**
  * 8. GET /api/warden/staff/:id
- * Staff profile with task counts and history
+ * Staff profile with task counts and history (strictly tenant and hostel/block scoped)
  */
 router.get("/staff/:id", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { isChiefWarden, cleanHostelName } = await getWardenScope(req.user.userId);
+    const { warden, cleanHostelName, tenantId } = await getWardenScope(req.user.userId);
 
     const staff = await User.findById(req.params.id).select("-password");
     if (!staff || staff.role !== "staff") {
       return res.status(404).json({ message: "Staff member not found" });
     }
 
-    if (!isChiefWarden && staff.hostelName && !isHostelMatch(staff.hostelName, cleanHostelName)) {
-      return res.status(403).json({ message: "Access denied. Staff member belongs to another hostel." });
+    if (!isStaffAuthorizedForWarden(staff, warden)) {
+      return res.status(403).json({ message: "Access denied. Staff member is outside your authorized tenant or hostel scope." });
     }
 
     const [totalAssigned, completedCount, inProgressCount, pendingCount, recentTasks] = await Promise.all([
-      Complaint.countDocuments({ assignedStaff: staff._id }),
-      Complaint.countDocuments({ assignedStaff: staff._id, status: "resolved" }),
-      Complaint.countDocuments({ assignedStaff: staff._id, status: "in_progress" }),
-      Complaint.countDocuments({ assignedStaff: staff._id, status: "assigned" }),
-      Complaint.find({ assignedStaff: staff._id })
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: staff._id }, tenantId)),
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: staff._id, status: "resolved" }, tenantId)),
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: staff._id, status: "in_progress" }, tenantId)),
+      Complaint.countDocuments(applyTenantFilter({ assignedStaff: staff._id, status: "assigned" }, tenantId)),
+      Complaint.find(applyTenantFilter({ assignedStaff: staff._id }, tenantId))
         .sort({ updatedAt: -1 })
         .limit(5)
         .select("title ticketId category status priority roomNumber hostelBlock createdAt")
@@ -850,6 +925,7 @@ router.get("/staff/:id", auth, auth.requireWarden, async (req, res) => {
       success: true,
       staff: {
         id: staff._id.toString(),
+        tenantId: resolveTenantId(staff.tenantId),
         staffId: staff.staffId || "",
         name: staff.name,
         email: staff.email,
@@ -878,27 +954,48 @@ router.get("/staff/:id", auth, auth.requireWarden, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error("Warden get staff details error:", error.message);
-    res.status(error.status || 500).json({ message: error.message || "Server error" });
+    sendWardenRouteError(res, "Warden get staff details error", error, "Staff member not found");
   }
 });
 
 /**
  * 9. PUT /api/warden/staff/:id
- * Update staff details (phone, department, block)
+ * Update staff details within authorized tenant/hostel/block scope
  */
 router.put("/staff/:id", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { isChiefWarden, cleanHostelName } = await getWardenScope(req.user.userId);
+    const { warden, isChiefWarden } = await getWardenScope(req.user.userId);
     const { name, phone, department, hostelBlock } = req.body;
+
+    if (
+      req.body.tenantId !== undefined ||
+      req.body.role !== undefined ||
+      req.body.isChiefWarden !== undefined ||
+      req.body.hostelName !== undefined
+    ) {
+      return res.status(403).json({
+        message: "Protected tenant, role, privilege, or hostel fields cannot be reassigned via this endpoint"
+      });
+    }
 
     const staff = await User.findById(req.params.id);
     if (!staff || staff.role !== "staff") {
       return res.status(404).json({ message: "Staff member not found" });
     }
 
-    if (!isChiefWarden && staff.hostelName && !isHostelMatch(staff.hostelName, cleanHostelName)) {
-      return res.status(403).json({ message: "Access denied. Staff member belongs to another hostel." });
+    if (!isStaffAuthorizedForWarden(staff, warden)) {
+      return res.status(403).json({ message: "Access denied. Staff member is outside your authorized tenant or hostel scope." });
+    }
+
+    if (
+      !isChiefWarden &&
+      warden.hostelBlock &&
+      warden.hostelBlock.trim() &&
+      warden.hostelBlock.trim().toLowerCase() !== "all" &&
+      hostelBlock !== undefined &&
+      !checkBlockAuthorized({ hostelBlock }, warden)
+    ) {
+      return res.status(403).json({ message: "Access denied. Cannot move staff member outside your authorized block." });
     }
 
     if (name) staff.name = name.trim();
@@ -922,18 +1019,17 @@ router.put("/staff/:id", auth, auth.requireWarden, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error("Warden update staff error:", error.message);
-    res.status(error.status || 500).json({ message: error.message || "Server error" });
+    sendWardenRouteError(res, "Warden update staff error", error, "Staff member not found");
   }
 });
 
 /**
  * 10. PATCH /api/warden/staff/:id/status
- * Activate or deactivate staff member
+ * Activate or deactivate staff member within authorized tenant/hostel/block scope
  */
 router.patch("/staff/:id/status", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { isChiefWarden, cleanHostelName } = await getWardenScope(req.user.userId);
+    const { warden } = await getWardenScope(req.user.userId);
     const { isActive } = req.body;
 
     if (typeof isActive !== "boolean") {
@@ -945,8 +1041,8 @@ router.patch("/staff/:id/status", auth, auth.requireWarden, async (req, res) => 
       return res.status(404).json({ message: "Staff member not found" });
     }
 
-    if (!isChiefWarden && staff.hostelName && !isHostelMatch(staff.hostelName, cleanHostelName)) {
-      return res.status(403).json({ message: "Access denied. Staff member belongs to another hostel." });
+    if (!isStaffAuthorizedForWarden(staff, warden)) {
+      return res.status(403).json({ message: "Access denied. Staff member is outside your authorized tenant or hostel scope." });
     }
 
     staff.isActive = isActive;
@@ -958,8 +1054,7 @@ router.patch("/staff/:id/status", auth, auth.requireWarden, async (req, res) => 
       isActive: staff.isActive
     });
   } catch (error) {
-    console.error("Warden toggle staff status error:", error.message);
-    res.status(error.status || 500).json({ message: error.message || "Server error" });
+    sendWardenRouteError(res, "Warden toggle staff status error", error, "Staff member not found");
   }
 });
 
@@ -1056,11 +1151,13 @@ router.get("/profile", auth, auth.requireWarden, async (req, res) => {
   try {
     const warden = await User.findById(req.user.userId).select("-password");
     if (!warden) return res.status(404).json({ message: "Warden not found" });
+    if (warden.isActive === false) return res.status(403).json({ message: "Warden account has been deactivated" });
     const isChief = isChiefWardenUser(warden);
     res.json({
       success: true,
       warden: {
         id: warden._id.toString(),
+        tenantId: resolveTenantId(warden.tenantId),
         wardenId: warden.wardenId || "",
         name: warden.name,
         email: warden.email,
@@ -1080,12 +1177,23 @@ router.get("/profile", auth, auth.requireWarden, async (req, res) => {
 
 router.put("/profile", auth, auth.requireWarden, async (req, res) => {
   try {
-    const { name, phone } = req.body;
+    const body = req.body || {};
+    const protectedWardenFields = ["tenantId", "role", "isChiefWarden", "hostelName", "hostelBlock", "wardenId", "isActive"];
+    for (const field of protectedWardenFields) {
+      if (Object.prototype.hasOwnProperty.call(body, field) && body[field] !== undefined) {
+        return res.status(403).json({
+          message: `Protected field "${field}" cannot be modified via profile updates`
+        });
+      }
+    }
+
+    const { name, phone } = body;
     const warden = await User.findById(req.user.userId);
     if (!warden) return res.status(404).json({ message: "Warden not found" });
+    if (warden.isActive === false) return res.status(403).json({ message: "Warden account has been deactivated" });
 
-    if (name) warden.name = name.trim();
-    if (phone !== undefined) warden.phone = phone.trim();
+    if (name) warden.name = String(name).trim();
+    if (phone !== undefined) warden.phone = String(phone).trim();
     await warden.save();
 
     res.json({
@@ -1093,6 +1201,7 @@ router.put("/profile", auth, auth.requireWarden, async (req, res) => {
       message: "Profile updated successfully",
       warden: {
         id: warden._id.toString(),
+        tenantId: resolveTenantId(warden.tenantId),
         name: warden.name,
         email: warden.email,
         phone: warden.phone || "",

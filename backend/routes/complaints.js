@@ -5,6 +5,17 @@ const User = require("../models/User");
 const Notification = require("../models/Notification");
 const auth = require("../middleware/auth");
 const { buildHostelRegex, isHostelMatch, buildBlockFilter, isChiefWardenUser, CHIEF_WARDEN_EMAIL } = require("../utils/hostelUtils");
+const {
+  execQueryWithTimelinePopulate,
+  populateDocumentTimeline,
+  serializeStudentComplaint
+} = require("../utils/complaintTimeline");
+const {
+  applyTenantFilter,
+  buildScopedWardenNotificationQuery,
+  isSameTenant,
+  resolveTenantId
+} = require("../utils/tenantUtils");
 
 const multer = require("multer");
 const upload = multer({
@@ -62,12 +73,14 @@ function isDuplicateKeyError(error) {
   return error.code === 11000 || (error.cause && error.cause.code === 11000);
 }
 
-async function resolveExistingIdempotentResponse(key, studentId, res) {
-  const existing = await Complaint.findOne({ clientRequestId: key });
+async function resolveExistingIdempotentResponse(key, studentId, actorTenantId, res) {
+  const existing = await execQueryWithTimelinePopulate(
+    Complaint.findOne({ clientRequestId: key })
+  );
   if (!existing) {
     return false;
   }
-  if (existing.student.toString() !== studentId.toString()) {
+  if (existing.student.toString() !== studentId.toString() || !isSameTenant(existing.tenantId, actorTenantId)) {
     res.status(409).json({
       message: "Idempotency key conflicts with an existing request."
     });
@@ -76,7 +89,7 @@ async function resolveExistingIdempotentResponse(key, studentId, res) {
   res.status(200).json({
     message: "Complaint already registered",
     idempotentReplay: true,
-    complaint: existing
+    complaint: serializeStudentComplaint(existing)
   });
   return true;
 }
@@ -95,12 +108,25 @@ const createComplaintHandler = async (req, res) => {
     if (!student) {
       return res.status(404).json({ message: "Student account not found" });
     }
+    if (student.isActive === false) {
+      return res.status(403).json({ message: "Account has been deactivated" });
+    }
     if (student.role !== "student") {
       return res.status(403).json({ message: "Only registered students can submit complaints" });
     }
 
+    const actorTenantId = resolveTenantId(student.tenantId);
+    if (!actorTenantId) {
+      return res.status(403).json({ message: "Account tenant configuration is invalid" });
+    }
+
+    // Reject client attempts to set or override tenant membership
+    if (req.body.tenantId !== undefined) {
+      return res.status(403).json({ message: "Tenant cannot be set or overridden by client request" });
+    }
+
     if (idempotencyKey) {
-      const handled = await resolveExistingIdempotentResponse(idempotencyKey, student._id, res);
+      const handled = await resolveExistingIdempotentResponse(idempotencyKey, student._id, actorTenantId, res);
       if (handled) return;
     }
 
@@ -183,6 +209,7 @@ const createComplaintHandler = async (req, res) => {
     const finalPriority = validPriorities.includes(normPriority) ? normPriority : "medium";
 
     const createPayload = {
+      tenantId: actorTenantId,
       student: student._id,
       title: title.trim(),
       description: description.trim(),
@@ -209,17 +236,20 @@ const createComplaintHandler = async (req, res) => {
 
     const complaint = await Complaint.create(createPayload);
 
-    // Create notifications for student and wardens of this hostel
+    // Create notifications ONLY for recipients in the SAME tenant
     try {
       if (mongoose.Types.ObjectId.isValid(student._id) && mongoose.Types.ObjectId.isValid(complaint._id)) {
         // 1. Student confirmation notification
-        const existingStudentNotif = await Notification.findOne({
-          recipient: student._id,
-          type: "complaint_created",
-          complaintId: complaint._id
-        });
+        const existingStudentNotif = await Notification.findOne(
+          applyTenantFilter({
+            recipient: student._id,
+            type: "complaint_created",
+            complaintId: complaint._id
+          }, actorTenantId)
+        );
         if (!existingStudentNotif) {
           await Notification.create({
+            tenantId: actorTenantId,
             recipient: student._id,
             title: "Complaint Registered",
             message: `Your complaint "${complaint.title}" has been registered successfully with ticket ID ${complaint.ticketId}.`,
@@ -228,22 +258,23 @@ const createComplaintHandler = async (req, res) => {
           });
         }
 
-        // 2. Warden notifications: notify Chief Warden campus-wide, plus any hostel-assigned warden
+        // 2. Warden notifications: tenant-scoped query so demo complaints never notify production Chief Warden
         const hostelRegex = buildHostelRegex(resolvedHostelName);
-        const wardens = await User.find({
-          role: "warden",
-          $or: [
-            { isChiefWarden: true },
-            { email: CHIEF_WARDEN_EMAIL },
-            { hostelName: { $regex: hostelRegex } }
-          ]
-        });
+        const wardens = await User.find(
+          buildScopedWardenNotificationQuery(hostelRegex, actorTenantId, CHIEF_WARDEN_EMAIL)
+        );
 
         for (const w of wardens) {
+          if (!isSameTenant(w.tenantId, actorTenantId) || w.isActive === false) {
+            continue;
+          }
           const isChief = isChiefWardenUser(w);
 
           // Check block authorization if non-chief warden has a specific block assigned
           if (!isChief) {
+            if (!w.hostelName || !w.hostelName.trim()) {
+              continue;
+            }
             if (w.hostelBlock && w.hostelBlock.trim() && w.hostelBlock.trim().toLowerCase() !== "all") {
               const blockRegex = buildBlockFilter(w.hostelBlock);
               if (blockRegex && !blockRegex.test(complaint.hostelBlock || "")) {
@@ -252,13 +283,16 @@ const createComplaintHandler = async (req, res) => {
             }
           }
 
-          const existingWardenNotif = await Notification.findOne({
-            recipient: w._id,
-            type: "complaint_created",
-            complaintId: complaint._id
-          });
+          const existingWardenNotif = await Notification.findOne(
+            applyTenantFilter({
+              recipient: w._id,
+              type: "complaint_created",
+              complaintId: complaint._id
+            }, actorTenantId)
+          );
           if (!existingWardenNotif) {
             await Notification.create({
+              tenantId: actorTenantId,
               recipient: w._id,
               title: `New Complaint: ${complaint.title}`,
               message: `New complaint ${complaint.ticketId || ""} lodged in ${complaint.hostelName}, Room ${complaint.roomNumber}, Block ${complaint.hostelBlock}.`,
@@ -272,14 +306,17 @@ const createComplaintHandler = async (req, res) => {
       console.warn("Notification creation warning:", nErr.message);
     }
 
+    await populateDocumentTimeline(complaint);
+
     res.status(201).json({
       message: "Complaint created successfully",
-      complaint
+      complaint: serializeStudentComplaint(complaint)
     });
   } catch (error) {
     if (idempotencyKey && isDuplicateKeyError(error)) {
       try {
-        const handled = await resolveExistingIdempotentResponse(idempotencyKey, req.user.userId, res);
+        const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
+        const handled = await resolveExistingIdempotentResponse(idempotencyKey, req.user.userId, actorTenantId, res);
         if (handled) return;
       } catch (lookupErr) {
         console.error("Idempotency duplicate recovery error:", lookupErr.message);
@@ -310,29 +347,39 @@ router.post(
   createComplaintHandler
 );
 
-router.get("/", auth, auth.requireStudent, async (req, res) => {
+const getComplaintsHandler = async (req, res) => {
   try {
-    const complaints = await Complaint.find({ student: req.user.userId }).sort({ createdAt: -1 });
-    res.json({ complaints });
+    const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
+    const complaints = await execQueryWithTimelinePopulate(
+      Complaint.find(applyTenantFilter({ student: req.user.userId }, actorTenantId)).sort({ createdAt: -1 })
+    );
+    res.json({
+      complaints: (complaints || []).map(serializeStudentComplaint)
+    });
   } catch (error) {
     console.error("Get complaints error:", error.message);
     res.status(500).json({ message: "Server error" });
   }
-});
+};
 
-router.get("/:id", auth, async (req, res) => {
+router.get("/", auth, auth.requireStudent, getComplaintsHandler);
+
+const getComplaintByIdHandler = async (req, res) => {
   try {
-    const complaint = await Complaint.findById(req.params.id);
+    const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
+    const complaint = await execQueryWithTimelinePopulate(
+      Complaint.findById(req.params.id)
+    );
     if (!complaint) {
       return res.status(404).json({ message: "Complaint not found" });
     }
 
-    // Ensure the student can only access their own complaint
-    if (complaint.student.toString() !== req.user.userId) {
+    // Ensure the student belongs to the same tenant and owns the complaint
+    if (!isSameTenant(complaint.tenantId, actorTenantId) || complaint.student.toString() !== req.user.userId) {
       return res.status(403).json({ message: "Not authorized to view this complaint" });
     }
 
-    res.json({ complaint });
+    res.json({ complaint: serializeStudentComplaint(complaint) });
   } catch (error) {
     console.error("Get complaint by ID error:", error.message);
     if (error.kind === "ObjectId") {
@@ -340,7 +387,9 @@ router.get("/:id", auth, async (req, res) => {
     }
     res.status(500).json({ message: "Server error" });
   }
-});
+};
+
+router.get("/:id", auth, getComplaintByIdHandler);
 
 /**
  * POST /api/complaints/:id/withdraw
@@ -349,15 +398,18 @@ router.get("/:id", auth, async (req, res) => {
  */
 const withdrawComplaintHandler = async (req, res) => {
   try {
+    const actorTenantId = resolveTenantId(req.user && req.user.tenantId);
     const complaint = await Complaint.findById(req.params.id);
     if (!complaint) {
       return res.status(404).json({ message: "Complaint not found" });
     }
 
-    // Ensure only the owning student can withdraw
-    if (complaint.student.toString() !== req.user.userId) {
+    // Ensure same tenant and only the owning student can withdraw
+    if (!isSameTenant(complaint.tenantId, actorTenantId) || complaint.student.toString() !== req.user.userId) {
       return res.status(403).json({ message: "You are not authorized to withdraw this complaint" });
     }
+
+    const complaintTenantId = resolveTenantId(complaint.tenantId);
 
     // Double-withdrawal check
     if (complaint.status === "withdrawn") {
@@ -381,11 +433,13 @@ const withdrawComplaintHandler = async (req, res) => {
     });
 
     await complaint.save();
+    await populateDocumentTimeline(complaint);
 
-    // Create notifications for student and wardens
+    // Create notifications strictly within the complaint's tenant
     try {
       if (mongoose.Types.ObjectId.isValid(req.user.userId) && mongoose.Types.ObjectId.isValid(complaint._id)) {
         await Notification.create({
+          tenantId: complaintTenantId,
           recipient: req.user.userId,
           title: "Complaint Withdrawn",
           message: `Your complaint "${complaint.title}" (${complaint.ticketId}) has been successfully withdrawn.`,
@@ -394,25 +448,27 @@ const withdrawComplaintHandler = async (req, res) => {
         });
 
         const hostelRegex = buildHostelRegex(complaint.hostelName || "");
-        const wardens = await User.find({
-          role: "warden",
-          $or: [
-            { isChiefWarden: true },
-            { email: CHIEF_WARDEN_EMAIL },
-            { hostelName: { $regex: hostelRegex } }
-          ]
-        });
+        const wardens = await User.find(
+          buildScopedWardenNotificationQuery(hostelRegex, complaintTenantId, CHIEF_WARDEN_EMAIL)
+        );
 
         for (const w of wardens) {
+          if (!isSameTenant(w.tenantId, complaintTenantId) || w.isActive === false) {
+            continue;
+          }
           const isChief = isChiefWardenUser(w);
-          if (!isChief && w.hostelBlock && w.hostelBlock.trim() && w.hostelBlock.trim().toLowerCase() !== "all") {
-            const blockRegex = buildBlockFilter(w.hostelBlock);
-            if (blockRegex && !blockRegex.test(complaint.hostelBlock || "")) {
-              continue;
+          if (!isChief) {
+            if (!w.hostelName || !w.hostelName.trim()) continue;
+            if (w.hostelBlock && w.hostelBlock.trim() && w.hostelBlock.trim().toLowerCase() !== "all") {
+              const blockRegex = buildBlockFilter(w.hostelBlock);
+              if (blockRegex && !blockRegex.test(complaint.hostelBlock || "")) {
+                continue;
+              }
             }
           }
 
           await Notification.create({
+            tenantId: complaintTenantId,
             recipient: w._id,
             title: `Complaint Withdrawn: ${complaint.title}`,
             message: `Complaint ${complaint.ticketId || ""} in ${complaint.hostelName || "hostel"}, Block ${complaint.hostelBlock}, Room ${complaint.roomNumber} has been withdrawn by student.`,
@@ -427,7 +483,7 @@ const withdrawComplaintHandler = async (req, res) => {
 
     res.json({
       message: "Complaint withdrawn successfully",
-      complaint
+      complaint: serializeStudentComplaint(complaint)
     });
   } catch (error) {
     console.error("Withdraw complaint error:", error.message);
@@ -443,5 +499,8 @@ router.patch("/:id/withdraw", auth, auth.requireStudent, withdrawComplaintHandle
 
 router.extractIdempotencyKey = extractIdempotencyKey;
 router.createComplaintHandler = createComplaintHandler;
+router.getComplaintsHandler = getComplaintsHandler;
+router.getComplaintByIdHandler = getComplaintByIdHandler;
+router.withdrawComplaintHandler = withdrawComplaintHandler;
 
 module.exports = router;

@@ -1,7 +1,16 @@
 const mongoose = require("mongoose");
+const { TENANT_IDS, VALID_TENANTS } = require("../utils/tenantUtils");
 
 const notificationSchema = new mongoose.Schema(
   {
+    tenantId: {
+      type: String,
+      enum: VALID_TENANTS,
+      default: TENANT_IDS.PRODUCTION,
+      required: true,
+      trim: true,
+      index: true
+    },
     recipient: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

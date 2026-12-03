@@ -2,6 +2,7 @@ const express = require("express");
 const User = require("../models/User");
 const auth = require("../middleware/auth");
 const { isChiefWardenUser } = require("../utils/hostelUtils");
+const { resolveTenantId } = require("../utils/tenantUtils");
 
 const multer = require('multer');
 const upload = multer({
@@ -18,8 +19,23 @@ const upload = multer({
 
 const router = express.Router();
 
+const PROTECTED_IDENTITY_FIELDS = [
+  "tenantId",
+  "role",
+  "isChiefWarden",
+  "isActive",
+  "mustChangePassword",
+  "studentId",
+  "staffId",
+  "wardenId",
+  "department"
+];
 
-router.get("/", auth, async (req, res) => {
+function normalizeScopeField(value) {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+const getProfileHandler = async (req, res) => {
   try {
     const user = await User.findById(req.user.userId).select("-password");
 
@@ -29,9 +45,16 @@ router.get("/", auth, async (req, res) => {
       });
     }
 
+    if (user.isActive === false) {
+      return res.status(403).json({
+        message: "Account has been deactivated."
+      });
+    }
+
     res.json({
       user: {
         id: user._id,
+        tenantId: resolveTenantId(user.tenantId),
         name: user.name,
         studentId: user.studentId || "",
         staffId: user.staffId || "",
@@ -58,10 +81,22 @@ router.get("/", auth, async (req, res) => {
       message: "Server error"
     });
   }
-});
+};
 
-router.put("/", auth, async (req, res) => {
+router.get("/", auth, getProfileHandler);
+
+const updateProfileHandler = async (req, res) => {
   try {
+    const body = req.body || {};
+
+    for (const field of PROTECTED_IDENTITY_FIELDS) {
+      if (Object.prototype.hasOwnProperty.call(body, field) && body[field] !== undefined) {
+        return res.status(403).json({
+          message: `Protected field "${field}" cannot be modified via self-service profile updates`
+        });
+      }
+    }
+
     const {
       name,
       email,
@@ -73,7 +108,7 @@ router.put("/", auth, async (req, res) => {
       currentYear,
       semester,
       hostelName
-    } = req.body;
+    } = body;
 
     const user = await User.findById(req.user.userId);
     if (!user) {
@@ -82,17 +117,41 @@ router.put("/", auth, async (req, res) => {
       });
     }
 
-    if (user.role === "student" && (!name || !email || !hostelBlock || !roomNumber)) {
-      return res.status(400).json({
-        message: "Please provide all required fields (name, email, hostelBlock, roomNumber)"
+    if (user.isActive === false) {
+      return res.status(403).json({
+        message: "Account has been deactivated."
       });
-    } else if (user.role !== "student" && (!name || !email)) {
+    }
+
+    if (hostelName !== undefined && (typeof hostelName !== "string" || !hostelName.trim())) {
+      return res.status(400).json({
+        message: "Hostel name cannot be empty"
+      });
+    }
+
+    if (hostelName !== undefined && normalizeScopeField(hostelName) !== normalizeScopeField(user.hostelName || "")) {
+      return res.status(403).json({
+        message: "Hostel assignment cannot be changed through self-service profile updates. Contact administration."
+      });
+    }
+
+    if (hostelBlock !== undefined && normalizeScopeField(hostelBlock) !== normalizeScopeField(user.hostelBlock || "")) {
+      return res.status(403).json({
+        message: "Hostel block cannot be changed through self-service profile updates. Contact administration."
+      });
+    }
+
+    if (user.role === "student" && (!name || !String(name).trim() || !email || !String(email).trim() || !roomNumber || !String(roomNumber).trim())) {
+      return res.status(400).json({
+        message: "Please provide all required fields (name, email, roomNumber)"
+      });
+    } else if (user.role !== "student" && (!name || !String(name).trim() || !email || !String(email).trim())) {
       return res.status(400).json({
         message: "Please provide all required fields (name, email)"
       });
     }
 
-    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedEmail = String(email).trim().toLowerCase();
 
     const existingUser = await User.findOne({ email: trimmedEmail });
     if (existingUser && existingUser._id.toString() !== req.user.userId) {
@@ -101,36 +160,27 @@ router.put("/", auth, async (req, res) => {
       });
     }
 
-    user.name = name.trim();
+    user.name = String(name).trim();
     user.email = trimmedEmail;
-    if (hostelBlock !== undefined) {
-      user.hostelBlock = hostelBlock.trim();
-    }
-    if (roomNumber !== undefined) {
-      user.roomNumber = roomNumber.trim();
-    }
     if (phone !== undefined) {
-      user.phone = phone.trim();
+      user.phone = String(phone).trim();
     }
-    if (collegeName !== undefined) {
-      user.collegeName = collegeName.trim();
-    }
-    if (course !== undefined) {
-      user.course = course.trim();
-    }
-    if (currentYear !== undefined) {
-      user.currentYear = currentYear.trim();
-    }
-    if (semester !== undefined) {
-      user.semester = semester.trim();
-    }
-    if (hostelName !== undefined) {
-      if (typeof hostelName !== "string" || !hostelName.trim()) {
-        return res.status(400).json({
-          message: "Hostel name cannot be empty"
-        });
+    if (user.role === "student") {
+      if (roomNumber !== undefined) {
+        user.roomNumber = String(roomNumber).trim();
       }
-      user.hostelName = hostelName.trim();
+      if (collegeName !== undefined) {
+        user.collegeName = String(collegeName).trim();
+      }
+      if (course !== undefined) {
+        user.course = String(course).trim();
+      }
+      if (currentYear !== undefined) {
+        user.currentYear = String(currentYear).trim();
+      }
+      if (semester !== undefined) {
+        user.semester = String(semester).trim();
+      }
     }
 
     await user.save();
@@ -139,8 +189,11 @@ router.put("/", auth, async (req, res) => {
       message: "Profile updated successfully",
       user: {
         id: user._id,
+        tenantId: resolveTenantId(user.tenantId),
         name: user.name,
         studentId: user.studentId || "",
+        staffId: user.staffId || "",
+        wardenId: user.wardenId || "",
         email: user.email,
         phone: user.phone || "",
         collegeName: user.collegeName || "",
@@ -151,7 +204,8 @@ router.put("/", auth, async (req, res) => {
         hostelBlock: user.hostelBlock || "",
         roomNumber: user.roomNumber || "",
         profilePhoto: user.profilePhoto || "",
-        role: user.role
+        role: user.role,
+        isChiefWarden: isChiefWardenUser(user)
       }
     });
 
@@ -161,7 +215,9 @@ router.put("/", auth, async (req, res) => {
       message: "Server error"
     });
   }
-});
+};
+
+router.put("/", auth, updateProfileHandler);
 
 
 router.post("/photo", auth, (req, res, next) => {
@@ -184,6 +240,9 @@ router.post("/photo", auth, (req, res, next) => {
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
+    if (user.isActive === false) {
+      return res.status(403).json({ message: "Account has been deactivated." });
+    }
 
     const base64Image = req.file.buffer.toString('base64');
     user.profilePhoto = `data:${req.file.mimetype};base64,${base64Image}`;
@@ -205,6 +264,9 @@ router.delete("/photo", auth, async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
+    if (user.isActive === false) {
+      return res.status(403).json({ message: "Account has been deactivated." });
+    }
 
     user.profilePhoto = "";
     await user.save();
@@ -217,5 +279,8 @@ router.delete("/photo", auth, async (req, res) => {
     res.status(500).json({ message: "Server error during photo removal" });
   }
 });
+
+router.getProfileHandler = getProfileHandler;
+router.updateProfileHandler = updateProfileHandler;
 
 module.exports = router;

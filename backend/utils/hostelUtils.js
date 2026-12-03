@@ -10,6 +10,8 @@
  * - Case-insensitive matching and flexible block scoping
  */
 
+const { resolveTenantId, isSameTenant, TENANT_IDS } = require("./tenantUtils");
+
 function escapeRegex(text) {
   if (typeof text !== "string") return "";
   return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
@@ -146,14 +148,83 @@ const ALL_CAMPUS_HOSTELS = [...MALE_HOSTELS, ...FEMALE_HOSTELS];
 const CHIEF_WARDEN_EMAIL = (process.env.CHIEF_WARDEN_EMAIL || "warden@hostelcare.com").trim().toLowerCase();
 
 /**
- * Validates whether an authenticated user is the designated Chief Warden with campus-wide authority.
- * Relies strictly on server-side model/environment properties, never trusting client parameters.
+ * Validates whether an authenticated user is the designated Chief Warden with campus-wide authority
+ * within their tenant. Relies strictly on server-side model/environment properties, never trusting client parameters.
  */
 function isChiefWardenUser(user) {
   if (!user || user.role !== "warden") return false;
   if (user.isChiefWarden === true) return true;
-  if (user.email && user.email.trim().toLowerCase() === CHIEF_WARDEN_EMAIL) return true;
+  if (
+    resolveTenantId(user.tenantId) === TENANT_IDS.PRODUCTION &&
+    user.email &&
+    user.email.trim().toLowerCase() === CHIEF_WARDEN_EMAIL
+  ) {
+    return true;
+  }
   return false;
+}
+
+/**
+ * Shared server-side complaint authorization check for Wardens (used by both warden and AI routes).
+ * Enforces tenant isolation FIRST, then campus-wide Chief Warden (within same tenant) or hostel/block match.
+ */
+function isComplaintAuthorized(complaint, warden) {
+  if (!complaint || !warden || warden.role !== "warden") return false;
+  if (!isSameTenant(complaint.tenantId, warden.tenantId)) return false;
+
+  if (isChiefWardenUser(warden)) {
+    return true;
+  }
+
+  if (!warden.hostelName || !warden.hostelName.trim()) {
+    return false;
+  }
+
+  const resolvedHostel = complaint.hostelName && complaint.hostelName.trim()
+    ? complaint.hostelName.trim()
+    : (complaint.student && complaint.student.hostelName ? complaint.student.hostelName.trim() : "");
+
+  if (!resolvedHostel) {
+    return false;
+  }
+
+  if (!isHostelMatch(resolvedHostel, warden.hostelName)) {
+    return false;
+  }
+
+  return checkBlockAuthorized(complaint, warden);
+}
+
+/**
+ * Shared server-side staff target authorization check for Wardens.
+ * Rejects cross-tenant targets and removes any falsy hostelName bypass for scoped Wardens.
+ */
+function isStaffAuthorizedForWarden(staff, warden) {
+  if (!staff || staff.role !== "staff" || !warden || warden.role !== "warden") {
+    return false;
+  }
+  if (!isSameTenant(staff.tenantId, warden.tenantId)) {
+    return false;
+  }
+  if (isChiefWardenUser(warden)) {
+    return true;
+  }
+  if (!warden.hostelName || !warden.hostelName.trim()) {
+    return false;
+  }
+  if (!staff.hostelName || !staff.hostelName.trim()) {
+    return false;
+  }
+  if (!isHostelMatch(staff.hostelName, warden.hostelName)) {
+    return false;
+  }
+  if (warden.hostelBlock && warden.hostelBlock.trim() && warden.hostelBlock.trim().toLowerCase() !== "all") {
+    if (!staff.hostelBlock || !staff.hostelBlock.trim()) {
+      return false;
+    }
+    return checkBlockAuthorized(staff, warden);
+  }
+  return true;
 }
 
 module.exports = {
@@ -168,6 +239,8 @@ module.exports = {
   ALL_CAMPUS_HOSTELS,
   CHIEF_WARDEN_EMAIL,
   isChiefWardenUser,
+  isComplaintAuthorized,
+  isStaffAuthorizedForWarden,
   getCanonicalHostelName,
   isValidHostelForGender
 };
