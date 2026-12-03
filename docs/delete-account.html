@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account &amp; Data Deletion – HostelCare</title>
+  <meta name="description" content="Request account and personal data deletion for HostelCare – Smart Hostel Complaint Management System." />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #1455d9;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-alt: #1e293b;
+        --border: #293548;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --primary: #60a5fa;
+        --primary-soft: #172554;
+        --primary-border: #1e3a8a;
+        --danger: #f87171;
+        --danger-soft: #450a0a;
+        --danger-border: #7f1d1d;
+        --warn-bg: #29200a;
+        --warn-border: #78350f;
+        --warn-text: #fcd34d;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      max-width: 100%;
+      overflow-x: clip;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 16px;
+      max-width: 100%;
+      overflow-x: clip;
+      overflow-wrap: break-word;
+    }
+
+    code, a {
+      overflow-wrap: anywhere;
+    }
+
+    a {
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .topbar-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      font-weight: 800;
+      font-size: 1.1rem;
+      color: var(--text);
+    }
+
+    .brand span {
+      color: var(--primary);
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 28px 16px 56px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--danger-soft);
+      color: var(--danger);
+      border: 1px solid var(--danger-border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.5rem, 3vw, 2rem);
+      line-height: 1.25;
+    }
+
+    .meta {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      margin: 0;
+    }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    section.card h2 {
+      margin: 0 0 12px;
+      font-size: 1.16rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    p {
+      margin: 0 0 10px;
+      color: var(--text-muted);
+    }
+
+    ul, ol {
+      margin: 6px 0 12px;
+      padding-left: 20px;
+      color: var(--text-muted);
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    strong {
+      color: var(--text);
+    }
+
+    .callout-warn {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: 0.94rem;
+    }
+
+    .callout-warn strong {
+      color: inherit;
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .btn-primary, .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+      text-decoration: none;
+    }
+
+    .btn-secondary {
+      background: var(--surface-alt);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--primary);
+      text-decoration: none;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.95rem;
+    }
+
+    textarea {
+      min-height: 88px;
+      resize: vertical;
+    }
+
+    .status-note {
+      font-size: 0.88rem;
+      color: var(--primary);
+      margin-top: 10px;
+      min-height: 1.2em;
+    }
+
+    .template-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+      white-space: pre-wrap;
+      color: var(--text);
+      margin-top: 10px;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 600px) {
+      .hero, section.card {
+        padding: 18px 16px;
+      }
+      .btn-primary, .btn-secondary {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">Hostel<span>Care</span></div>
+      <nav class="nav-links" aria-label="Legal navigation">
+        <a href="privacy-policy.html">Privacy Policy</a>
+        <a href="delete-account.html">Account Deletion</a>
+        <a href="mailto:sahilku707@gmail.com">Contact Support</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="hero">
+      <div class="badge">Account &amp; Data Deletion</div>
+      <h1>Request Account Deletion – HostelCare</h1>
+      <p class="meta">
+        <strong>App Name:</strong> HostelCare – Smart Hostel Complaint Management System (<code>com.hostelcare.app</code>)<br />
+        <strong>Developer:</strong> Sahil Kumar Chaudhary &nbsp;|&nbsp;
+        <strong>Support Email:</strong> <a href="mailto:sahilku707@gmail.com">sahilku707@gmail.com</a>
+      </p>
+    </div>
+
+    <div class="callout-warn">
+      <strong>Manual Verification Process Notice:</strong> HostelCare does <strong>not</strong> currently provide an automated self-service account deletion endpoint inside the app or backend API. You can request deletion of your account and associated personal data online at any time using the email request options below <strong>without needing to reinstall or log into the HostelCare app</strong>. All requests are verified manually by the developer before deletion is performed.
+    </div>
+
+    <section class="card" id="direct-request">
+      <h2>1. Quick Email Deletion Request</h2>
+      <p>
+        To submit an account and personal data deletion request directly from your email app, tap the button below or email
+        <a href="mailto:sahilku707@gmail.com?subject=HostelCare%20Account%20and%20Data%20Deletion%20Request&body=Hello%20HostelCare%20Support%2C%0A%0AI%20would%20like%20to%20request%20permanent%20deletion%20of%20my%20HostelCare%20account%20and%20associated%20personal%20data.%0A%0ARegistered%20Email%3A%20%0AFull%20Name%3A%20%0APortal%20Role%20(Student%20%2F%20Warden%20%2F%20Staff)%3A%20%0AStudent%20%2F%20Staff%20%2F%20Warden%20ID%3A%20%0AHostel%20Name%20%26%20Room%20(if%20applicable)%3A%20%0A%0AI%20confirm%20that%20I%20am%20the%20owner%20of%20this%20account%20and%20understand%20that%20account%20deletion%20is%20irreversible.%0A">
+          sahilku707@gmail.com
+        </a>.
+      </p>
+      <div class="action-row">
+        <a
+          class="btn-primary"
+          href="mailto:sahilku707@gmail.com?subject=HostelCare%20Account%20and%20Data%20Deletion%20Request&body=Hello%20HostelCare%20Support%2C%0A%0AI%20would%20like%20to%20request%20permanent%20deletion%20of%20my%20HostelCare%20account%20and%20associated%20personal%20data.%0A%0ARegistered%20Email%3A%20%0AFull%20Name%3A%20%0APortal%20Role%20(Student%20%2F%20Warden%20%2F%20Staff)%3A%20%0AStudent%20%2F%20Staff%20%2F%20Warden%20ID%3A%20%0AHostel%20Name%20%26%20Room%20(if%20applicable)%3A%20%0A%0AI%20confirm%20that%20I%20am%20the%20owner%20of%20this%20account%20and%20understand%20that%20account%20deletion%20is%20irreversible.%0A"
+        >
+          Send Deletion Request Email
+        </a>
+      </div>
+    </section>
+
+    <section class="card" id="request-helper">
+      <h2>2. Prepare a Pre-Filled Request (No App Login Required)</h2>
+      <p>
+        You may fill in your account details below to prepare a verified deletion request draft. Clicking the button
+        opens a draft in your device's email client addressed to <strong>sahilku707@gmail.com</strong>—nothing is
+        automatically transmitted by this webpage, and your request is only submitted once you manually send that email.
+      </p>
+      <form id="deletionForm" onsubmit="return openMailDraft(event);">
+        <div class="form-grid">
+          <div class="field">
+            <label for="regEmail">Registered Email Address *</label>
+            <input type="email" id="regEmail" required placeholder="yourname@gmail.com" />
+          </div>
+          <div class="field">
+            <label for="role">Account Role *</label>
+            <select id="role" required>
+              <option value="Student">Student</option>
+              <option value="Warden">Warden</option>
+              <option value="Maintenance Staff">Maintenance Staff</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fullName">Full Name *</label>
+            <input type="text" id="fullName" required placeholder="Full Name as registered" />
+          </div>
+          <div class="field">
+            <label for="userCode">Student / Staff / Warden ID</label>
+            <input type="text" id="userCode" placeholder="e.g. 12305507 or STF-1001" />
+          </div>
+          <div class="field full">
+            <label for="hostelInfo">Hostel Name &amp; Block / Room (optional verification info)</label>
+            <input type="text" id="hostelInfo" placeholder="e.g. BH-1, Block A, Room 204" />
+          </div>
+          <div class="field full">
+            <label for="notes">Additional Notes (optional)</label>
+            <textarea id="notes" placeholder="Specify whether you want full account deletion or only selective data removal if applicable."></textarea>
+          </div>
+        </div>
+        <div class="action-row">
+          <button type="submit" class="btn-primary">Open Pre-Filled Email Draft</button>
+          <button type="button" class="btn-secondary" onclick="copyRequestTemplate()">Copy Email Text</button>
+        </div>
+        <div id="formStatus" class="status-note" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="card" id="verification-process">
+      <h2>3. Identity Verification &amp; Manual Processing Steps</h2>
+      <ol>
+        <li><strong>Submit Request:</strong> Send the email to <a href="mailto:sahilku707@gmail.com">sahilku707@gmail.com</a> using your registered email address whenever possible.</li>
+        <li><strong>Identity Verification:</strong> To protect residents and staff against unauthorized deletion requests, the developer verifies that the requester controls the registered email and matches account attributes stored in <code>HostelCareDB</code> (such as Full Name, Role, and Student/Staff/Warden ID). If needed, a verification reply is sent to your registered email.</li>
+        <li><strong>Manual Removal &amp; Confirmation:</strong> Once verified, manual deletion in MongoDB Atlas is completed typically within <strong>7 to 14 business days</strong>, and a confirmation email is sent upon completion.</li>
+        <li><strong>Removing Local Device Data:</strong> Because HostelCare stores local offline data on your phone (Room SQLite cache, DataStore JWT session token, and cached photos in private app storage), please also <strong>Log Out</strong> or uninstall the HostelCare app to delete all local copies from your device immediately.</li>
+      </ol>
+    </section>
+
+    <section class="card" id="data-deleted">
+      <h2>4. Data Deleted After Verification</h2>
+      <p>Once identity is verified and the manual deletion request is processed, the following personal account and user-associated records are permanently removed from the active MongoDB Atlas database:</p>
+      <ul>
+        <li><strong>User Account Record:</strong> Full name, email address, phone number, gender, college name, course, year/semester, Student/Staff/Warden ID, hostel/block/room details, terms-acceptance metadata, and <code>bcryptjs</code> password hash.</li>
+        <li><strong>Uploaded Profile Photo:</strong> Base64 profile photo stored on the user document (note: you can also delete your profile photo directly inside the Student Profile screen via the app).</li>
+        <li><strong>In-App Notifications:</strong> Notification documents addressed to your account (<code>recipient: userId</code>).</li>
+        <li><strong>Personal Complaint Records &amp; Attachments:</strong> Maintenance complaints submitted by a student account along with user-uploaded complaint photos, unless covered by the retention exceptions described below.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="data-retained">
+      <h2>5. Data Retained for Legal, Security &amp; Institutional Operations</h2>
+      <p>Certain limited records may be retained or anonymized rather than purged immediately where operationally, contractually, or legally necessary:</p>
+      <ul>
+        <li><strong>Institutional Facility &amp; Safety Audit Logs:</strong> Hostel administration may require preservation of facility maintenance repair records, safety/hazard resolution history, staff work/completion evidence photos, or audit trails tied to hostel property assets, electrical/plumbing repairs, or unresolved incidents. Where permitted, personally identifying profile fields (such as personal email address and phone number) are scrubbed or dissociated from retained facility maintenance summaries.</li>
+        <li><strong>Warden / Staff Operational Attribution:</strong> Status timeline audit entries on active hostel tickets created by Wardens or Staff may retain anonymized role/work-log notes required to track facility work completed for third-party residents.</li>
+        <li><strong>Infrastructure &amp; Legal Compliance Logs:</strong> Transient server request logs or backup snapshots maintained by cloud hosting/database providers (Render and MongoDB Atlas) may persist briefly until routine rolling expiration, or longer if required by applicable law, dispute resolution, or security incident investigation.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="partial-removal">
+      <h2>6. Partial Data Actions Available In-App</h2>
+      <p>If you only wish to remove or update specific items without deleting your entire account:</p>
+      <ul>
+        <li><strong>Profile Photo:</strong> Students can delete their uploaded profile photo directly from the Profile screen (<code>DELETE /api/profile/photo</code>).</li>
+        <li><strong>Unassigned Complaints:</strong> Submitted complaints that have not yet been assigned can be marked <code>withdrawn</code> in Complaint Details (this marks status as withdrawn for hostel records rather than deleting the record).</li>
+        <li><strong>Profile Details:</strong> Account holders can edit profile fields directly in the app.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="template-preview">
+      <h2>7. Manual Email Template</h2>
+      <p>If your device does not open a mail app automatically, send an email to <strong>sahilku707@gmail.com</strong> with the subject <code>HostelCare Account and Data Deletion Request</code>:</p>
+      <div class="template-box" id="plainTemplate">To: sahilku707@gmail.com
+Subject: HostelCare Account and Data Deletion Request
+
+Hello HostelCare Support,
+
+I request permanent manual deletion of my HostelCare account and associated personal data after identity verification.
+
+- App Name: HostelCare
+- Registered Email: &lt;your registered email&gt;
+- Full Name: &lt;your full name&gt;
+- Account Role: &lt;Student / Warden / Maintenance Staff&gt;
+- Student / Staff / Warden ID: &lt;your ID&gt;
+- Hostel Name &amp; Room (if applicable): &lt;optional&gt;
+
+I confirm that I am the rightful owner of this account.</div>
+    </section>
+
+    <footer>
+      HostelCare – Smart Hostel Complaint Management System &nbsp;|&nbsp;
+      <a href="privacy-policy.html">Privacy Policy</a> &nbsp;|&nbsp;
+      Support: <a href="mailto:sahilku707@gmail.com">sahilku707@gmail.com</a>
+    </footer>
+  </main>
+
+  <script>
+    function buildRequestText() {
+      var email = (document.getElementById("regEmail").value || "").trim() || "<your registered email>";
+      var role = document.getElementById("role").value || "Student";
+      var fullName = (document.getElementById("fullName").value || "").trim() || "<your full name>";
+      var userCode = (document.getElementById("userCode").value || "").trim() || "<if applicable>";
+      var hostelInfo = (document.getElementById("hostelInfo").value || "").trim() || "<if applicable>";
+      var notes = (document.getElementById("notes").value || "").trim();
+
+      var lines = [
+        "Hello HostelCare Support,",
+        "",
+        "I request permanent manual deletion of my HostelCare account and associated personal data after identity verification.",
+        "",
+        "App Name: HostelCare",
+        "Registered Email: " + email,
+        "Full Name: " + fullName,
+        "Account Role: " + role,
+        "Student / Staff / Warden ID: " + userCode,
+        "Hostel Name & Block/Room: " + hostelInfo
+      ];
+      if (notes) {
+        lines.push("Additional Notes: " + notes);
+      }
+      lines.push("", "I confirm that I am the owner of this account and understand deletion is permanent once verified.");
+      return lines.join("\n");
+    }
+
+    function openMailDraft(event) {
+      event.preventDefault();
+      var subject = encodeURIComponent("HostelCare Account and Data Deletion Request");
+      var body = encodeURIComponent(buildRequestText());
+      document.getElementById("formStatus").textContent =
+        "Draft opened in your email client addressed to sahilku707@gmail.com. Press Send to submit your manual deletion request.";
+      window.location.href = "mailto:sahilku707@gmail.com?subject=" + subject + "&body=" + body;
+      return false;
+    }
+
+    function copyRequestTemplate() {
+      var text = "Subject: HostelCare Account and Data Deletion Request\n\n" + buildRequestText();
+      var statusEl = document.getElementById("formStatus");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          statusEl.textContent = "Deletion request template copied. Please email it to sahilku707@gmail.com.";
+        }, function () {
+          statusEl.textContent = "Could not access clipboard automatically. Please copy from Section 7 below.";
+        });
+      } else {
+        statusEl.textContent = "Clipboard API unavailable in this browser. Please copy from Section 7 below.";
+      }
+    }
+  </script>
+</body>
+</html>

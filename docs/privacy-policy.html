@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy – HostelCare</title>
+  <meta name="description" content="Official Privacy Policy for HostelCare – Smart Hostel Complaint Management System, developed by Sahil Kumar Chaudhary." />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #1455d9;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-alt: #1e293b;
+        --border: #293548;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --primary: #60a5fa;
+        --primary-soft: #172554;
+        --primary-border: #1e3a8a;
+        --warn-bg: #29200a;
+        --warn-border: #78350f;
+        --warn-text: #fcd34d;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      max-width: 100%;
+      overflow-x: clip;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 16px;
+      max-width: 100%;
+      overflow-x: clip;
+      overflow-wrap: break-word;
+    }
+
+    code, a {
+      overflow-wrap: anywhere;
+    }
+
+    a {
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .topbar-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .brand span {
+      color: var(--primary);
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 28px 16px 56px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid var(--primary-border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.55rem, 3vw, 2.05rem);
+      line-height: 1.25;
+    }
+
+    .meta {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      margin: 0;
+    }
+
+    .toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .toc h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+
+    .toc-grid {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: 6px 18px;
+      margin: 0;
+      padding-left: 0;
+      font-size: 0.92rem;
+    }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 72px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    section.card h2 {
+      margin: 0 0 12px;
+      font-size: 1.18rem;
+      color: var(--text);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    section.card h3 {
+      margin: 16px 0 6px;
+      font-size: 1rem;
+      color: var(--text);
+    }
+
+    p {
+      margin: 0 0 10px;
+      color: var(--text-muted);
+    }
+
+    ul {
+      margin: 6px 0 12px;
+      padding-left: 20px;
+      color: var(--text-muted);
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    strong {
+      color: var(--text);
+    }
+
+    .callout {
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 10px;
+      font-size: 0.94rem;
+    }
+
+    .callout-warn {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 10px;
+      font-size: 0.94rem;
+    }
+
+    .callout-warn strong {
+      color: inherit;
+    }
+
+    .btn-link {
+      display: inline-block;
+      margin-top: 10px;
+      background: var(--primary);
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      text-decoration: none;
+    }
+
+    .btn-link:hover {
+      opacity: 0.92;
+      text-decoration: none;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 6px;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+      color: var(--text-muted);
+    }
+
+    th {
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 600px) {
+      .hero, section.card, .toc {
+        padding: 18px 16px;
+      }
+      table, thead, tbody, th, td, tr {
+        display: block;
+      }
+      thead tr {
+        display: none;
+      }
+      tr {
+        margin-bottom: 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      td {
+        border: none;
+        border-bottom: 1px solid var(--border);
+      }
+      td:last-child {
+        border-bottom: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">Hostel<span>Care</span></div>
+      <nav class="nav-links" aria-label="Legal navigation">
+        <a href="privacy-policy.html">Privacy Policy</a>
+        <a href="delete-account.html">Account Deletion</a>
+        <a href="mailto:sahilku707@gmail.com">Contact Support</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="hero">
+      <div class="badge">Google Play Compliance Notice</div>
+      <h1>Privacy Policy for HostelCare</h1>
+      <p class="meta">
+        <strong>App Name:</strong> HostelCare – Smart Hostel Complaint Management System<br />
+        <strong>Package ID:</strong> com.hostelcare.app &nbsp;|&nbsp;
+        <strong>Effective Date:</strong> December 3, 2026
+      </p>
+    </div>
+
+    <nav class="toc" aria-label="Table of contents">
+      <h2>Contents</h2>
+      <ol class="toc-grid">
+        <li><a href="#introduction">1. Introduction</a></li>
+        <li><a href="#developer">2. Developer Information</a></li>
+        <li><a href="#collected">3. Information Collected</a></li>
+        <li><a href="#usage">4. How Information Is Used</a></li>
+        <li><a href="#photos">5. Complaint Photos &amp; Permissions</a></li>
+        <li><a href="#ai-services">6. AI Processing &amp; Third-Party Services</a></li>
+        <li><a href="#cloud-storage">7. MongoDB &amp; Cloud Hosting</a></li>
+        <li><a href="#local-storage">8. Local Android Storage &amp; Offline Sync</a></li>
+        <li><a href="#security">9. Authentication &amp; Security Practices</a></li>
+        <li><a href="#retention">10. Data Retention</a></li>
+        <li><a href="#deletion">11. Account Deletion &amp; Data Removal</a></li>
+        <li><a href="#children">12. Children's Privacy</a></li>
+        <li><a href="#changes">13. Changes to This Privacy Policy</a></li>
+        <li><a href="#contact">14. Contact Information</a></li>
+      </ol>
+    </nav>
+
+    <section class="card" id="introduction">
+      <h2>1. Introduction</h2>
+      <p>
+        This Privacy Policy explains how <strong>HostelCare – Smart Hostel Complaint Management System</strong>
+        ("HostelCare", "the App") collects, processes, stores, and protects information when used by hostel
+        students, wardens, and maintenance staff to report, triage, assign, and track facility maintenance complaints.
+      </p>
+      <p>
+        By creating an account or signing in to HostelCare, you acknowledge the data practices described in this
+        policy based on the actual technical implementation of the Android client and backend API.
+      </p>
+    </section>
+
+    <section class="card" id="developer">
+      <h2>2. Developer Information</h2>
+      <ul>
+        <li><strong>Developer:</strong> Sahil Kumar Chaudhary</li>
+        <li><strong>Application:</strong> HostelCare – Smart Hostel Complaint Management System (<code>com.hostelcare.app</code>)</li>
+        <li><strong>Support &amp; Privacy Email:</strong> <a href="mailto:sahilku707@gmail.com">sahilku707@gmail.com</a></li>
+        <li><strong>Source Repository:</strong> <a href="https://github.com/Sahil-Kumar-Chaudhary/HostelCare" target="_blank" rel="noopener noreferrer">github.com/Sahil-Kumar-Chaudhary/HostelCare</a></li>
+      </ul>
+    </section>
+
+    <section class="card" id="collected">
+      <h2>3. Information Collected</h2>
+      <p>HostelCare collects only the operational information needed for hostel account verification, role scoping, and maintenance workflows:</p>
+
+      <h3>A. Student Registration &amp; Profile Data</h3>
+      <ul>
+        <li><strong>Account &amp; Identity Fields:</strong> Full name, email address (student self-registration enforces <code>@gmail.com</code>), Student ID, gender, and hashed password.</li>
+        <li><strong>Contact &amp; Academic Details:</strong> Phone number, college name, course, current/admission year, and optional semester.</li>
+        <li><strong>Hostel Residency Details:</strong> Hostel name, hostel block, room number, optional profile photo, and Terms/Code acceptance flag with timestamp.</li>
+      </ul>
+
+      <h3>B. Warden &amp; Maintenance Staff Account Data</h3>
+      <ul>
+        <li>Provisioned accounts (Wardens and Staff cannot self-register publicly) store name, email, role (<code>warden</code> or <code>staff</code>), Warden ID or Staff ID, department, assigned hostel name/block, active/deactivation flags, phone number, and hashed password.</li>
+      </ul>
+
+      <h3>C. Complaints, Timelines &amp; Feedback</h3>
+      <ul>
+        <li>Complaint title, description, category (such as plumbing, electrical, internet, cleaning, furniture, other), priority level, ticket ID, hostel/block/room location, optional attached photos, resolution notes, work notes, assignment instructions, optional user feedback rating and note, status audit timeline events (recording status, note, timestamp, and updating user reference), and client request idempotency keys (<code>clientRequestId</code>) used to prevent duplicate submissions during offline retries.</li>
+      </ul>
+
+      <h3>D. In-App Notifications &amp; App Preferences</h3>
+      <ul>
+        <li>In-app notification titles, messages, notification event types, related complaint IDs, read/unread flags, and timestamps.</li>
+        <li>Local light/dark theme preference. HostelCare does <strong>not</strong> include advertising SDKs, third-party analytics trackers, or cross-app tracking identifiers.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="usage">
+      <h2>4. How Information Is Used</h2>
+      <ul>
+        <li><strong>Authentication &amp; Role Access Control:</strong> Verifying login credentials, issuing session tokens, and enforcing hostel/block/role access rules across Student, Warden, and Staff portals.</li>
+        <li><strong>Maintenance Resolution &amp; Coordination:</strong> Routing complaints to the responsible hostel warden and maintenance technician, tracking status updates from submission through resolution or withdrawal, and recording audit history.</li>
+        <li><strong>AI Triage Assistance:</strong> Analyzing complaint text and optional attached photos to determine maintenance category, urgency priority, and a concise 1-sentence issue summary.</li>
+        <li><strong>In-App Notifications:</strong> Notifying students, wardens, and assigned staff within the app when complaints are created, assigned, started, submitted for review, resolved, reopened, or withdrawn.</li>
+        <li><strong>Offline Reliability:</strong> Queuing complaints locally when internet connectivity is unavailable and uploading them automatically when network connectivity returns.</li>
+      </ul>
+      <p>HostelCare does <strong>not</strong> sell your personal information or display third-party advertisements.</p>
+    </section>
+
+    <section class="card" id="photos">
+      <h2>5. Complaint Photographs, Profile Photos &amp; Device Permissions</h2>
+      <ul>
+        <li><strong>Permissions Declared:</strong> <code>INTERNET</code> (API communication), <code>ACCESS_NETWORK_STATE</code> (connectivity detection for offline mode and sync scheduling), and <code>CAMERA</code> (live photo capture when chosen by the user).</li>
+        <li><strong>Gallery &amp; Photo Picker:</strong> Selecting photos from your gallery uses Android's Photo Picker (<code>PickVisualMedia</code>) rather than requesting broad external storage read permissions. Camera permission is used only if you choose to capture a photo directly inside the app.</li>
+        <li><strong>Image Upload Limits &amp; Storage:</strong> Supported formats are JPEG, PNG, and WebP up to 5 MB per file. Submitted complaint photos, staff completion photos, and profile photos are copied to app-private media storage for processing/offline persistence and transmitted to the backend where they are encoded as Base64 data URIs inside MongoDB records.</li>
+        <li><strong>Photo Removal:</strong> Users can remove their profile photo directly inside the app (which calls <code>DELETE /api/profile/photo</code> on the backend).</li>
+      </ul>
+    </section>
+
+    <section class="card" id="ai-services">
+      <h2>6. AI Processing &amp; Third-Party Services</h2>
+      <p>
+        HostelCare integrates third-party cloud infrastructure and external AI APIs to run the service and triage complaints.
+        Accordingly, certain user-submitted complaint content is shared with external service providers strictly to deliver app functionality:
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Service / Provider</th>
+            <th>Role in HostelCare</th>
+            <th>Data Transmitted</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Google Gemini API</strong> (<code>@google/genai</code>)</td>
+            <td>Primary automated AI complaint analysis</td>
+            <td>Complaint title, description, category, and optional attached complaint image (when analyzed).</td>
+          </tr>
+          <tr>
+            <td><strong>OpenRouter API</strong> (<code>openrouter.ai</code>)</td>
+            <td>Automatic server-side failover AI analysis when Gemini is unavailable or rate-limited</td>
+            <td>Same complaint title, description, category, and optional complaint image URL/data URI when failover triggers.</td>
+          </tr>
+          <tr>
+            <td><strong>Render</strong></td>
+            <td>Cloud application server hosting the Node.js / Express backend API over HTTPS</td>
+            <td>API requests, JWT headers, profile updates, complaints, photos, and notification actions.</td>
+          </tr>
+          <tr>
+            <td><strong>MongoDB Atlas</strong></td>
+            <td>Managed cloud database storage (<code>HostelCareDB</code>)</td>
+            <td>Persistent user profiles, hashed passwords, complaints, base64 images, timelines, and notifications.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout-warn">
+        <strong>Important Notice on Complaint Content:</strong> Your password hashes, JWT session tokens, and registration profile fields (such as phone number or student ID) are not deliberately sent in AI analysis prompts. However, any text or photo you place in a complaint's title, description, or attachment will be sent to Google Gemini (and OpenRouter if failover occurs). Please avoid including unnecessary sensitive personal details inside complaint text or images.
+      </div>
+    </section>
+
+    <section class="card" id="cloud-storage">
+      <h2>7. MongoDB &amp; Cloud Storage</h2>
+      <p>
+        Persistent backend records (users, complaints, timelines, notifications, and base64-encoded profile/complaint/completion photos)
+        are stored in the <strong>MongoDB Atlas</strong> cloud database (<code>HostelCareDB</code>) managed through the HostelCare backend hosted on <strong>Render</strong>.
+        HostelCare does not use a separate public object-storage bucket (such as public S3 folders) for user images.
+      </p>
+    </section>
+
+    <section class="card" id="local-storage">
+      <h2>8. Local Android Storage &amp; Offline Functionality</h2>
+      <p>To support offline-first complaint creation and reliable browsing, the Android app stores data locally on your device:</p>
+      <ul>
+        <li><strong>Room SQLite Database (<code>hostelcare_db</code>):</strong> Caches the active authenticated profile (<code>user_profiles</code>) and, for student accounts, owner-scoped complaints, timelines, and in-app notifications. Records are scoped by <code>ownerUserId</code> to isolate data between accounts on the same device.</li>
+        <li><strong>App-Private Media Files:</strong> Pending offline or cached complaint photos and profile photos are stored in the app's private directory (<code>filesDir/hostelcare_media/</code>) and accessed via <code>FileProvider</code> (<code>com.hostelcare.app.fileprovider</code>) when capturing camera photos.</li>
+        <li><strong>Jetpack DataStore Preferences (<code>user_prefs</code>):</strong> Stores the current user's JWT authentication token locally so you remain signed in across app restarts.</li>
+        <li><strong>WorkManager Background Sync:</strong> When you submit a complaint offline, <code>ComplaintSyncWorker</code> schedules an automatic background upload constrained to active network connectivity (<code>NetworkType.CONNECTED</code>) using exponential backoff and idempotency keys.</li>
+        <li><strong>Android Backup Configuration:</strong> Although the Android manifest sets <code>android:allowBackup="true"</code>, both <code>backup_rules.xml</code> and <code>data_extraction_rules.xml</code> restrict cloud backups and device transfers exclusively to the non-sensitive light/dark UI theme preference (<code>hostelcare_theme_prefs.xml</code>). Authentication tokens (<code>user_prefs.preferences_pb</code>), Room SQLite databases (<code>hostelcare_db</code>), WorkManager databases, and app-private complaint/profile photos (<code>hostelcare_media/</code>) are excluded from Android cloud backups and device-to-device transfers.</li>
+      </ul>
+      <p>
+        <strong>Local Transparency Note:</strong> Local Room SQLite records and Jetpack DataStore preferences are protected by Android's application sandbox,
+        not additional application-layer encryption (such as SQLCipher or EncryptedSharedPreferences). Logging out clears your locally stored JWT token and deactivates the active session marker on the device.
+      </p>
+    </section>
+
+    <section class="card" id="security">
+      <h2>9. Authentication &amp; Security Practices</h2>
+      <ul>
+        <li><strong>Transport Security:</strong> Production Android communication with the Render backend (<code>https://hostelcare-backend-1r6q.onrender.com/</code>) uses HTTPS/TLS. HTTP logging intercepts redact <code>Authorization</code> and <code>Cookie</code> headers.</li>
+        <li><strong>Password Hashing:</strong> Passwords are never stored in plaintext and are never returned in API responses; they are hashed on the backend using <code>bcryptjs</code> (cost factor 10).</li>
+        <li><strong>Session Tokens:</strong> Authentication uses signed JSON Web Tokens (JWT) valid for 7 days, verified server-side alongside role checks (<code>student</code>, <code>warden</code>, <code>staff</code>), hostel/block scoping, and record ownership checks.</li>
+        <li><strong>Database &amp; Device Protection:</strong> While cloud providers and HTTPS protect data in transit and access is role-scoped, no method of electronic storage or transmission is 100% immune from risk, and HostelCare does not claim end-to-end encryption or client-side SQLite encryption at rest.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="retention">
+      <h2>10. Data Retention</h2>
+      <ul>
+        <li><strong>Account &amp; Profile Data:</strong> Retained in MongoDB Atlas while your account remains active or until a verified account deletion request is completed.</li>
+        <li><strong>Complaints, Timelines &amp; Photos:</strong> Retained so wardens, staff, and students can inspect maintenance history and resolution audits. Withdrawing an unassigned complaint updates its status to <code>withdrawn</code> rather than deleting the complaint record.</li>
+        <li><strong>Notifications:</strong> Stored per recipient in MongoDB Atlas; student clients cache synced in-app notifications locally in Room.</li>
+        <li><strong>Local Device Data:</strong> Signing out clears your JWT token and active session flag; uninstalling the app or clearing app storage removes local Room databases, DataStore tokens, and cached photos from your device.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="deletion">
+      <h2>11. Account Deletion &amp; Data Removal</h2>
+      <p>
+        At this time, HostelCare does <strong>not</strong> provide an automated in-app or API self-deletion endpoint for removing an entire user account.
+        Users can remove their profile photo directly inside the app, and can request full manual account and personal data deletion online without needing to reinstall or log back into the app.
+      </p>
+      <div class="callout">
+        <strong>Request Account Deletion:</strong> Visit our dedicated
+        <a href="delete-account.html">Account Deletion Request Page</a> or email
+        <a href="mailto:sahilku707@gmail.com">sahilku707@gmail.com</a> from (or referencing) your registered account email.
+        Verified requests are processed manually by the developer, subject to legal or institutional hostel record retention requirements.
+        <br />
+        <a class="btn-link" href="delete-account.html">Open Account Deletion Request Page</a>
+      </div>
+    </section>
+
+    <section class="card" id="children">
+      <h2>12. Children's Privacy</h2>
+      <p>
+        HostelCare is intended exclusively for college/university hostel residents (higher-education students), hostel wardens, and facility maintenance staff.
+        The application is not directed at children under the age of 13 (or the equivalent minimum age of digital consent in your jurisdiction),
+        and we do not knowingly collect personal information from children under 13.
+        If you believe a child under 13 has registered or submitted personal information in HostelCare, please contact
+        <a href="mailto:sahilku707@gmail.com">sahilku707@gmail.com</a> so the account and data can be manually removed.
+      </p>
+    </section>
+
+    <section class="card" id="changes">
+      <h2>13. Changes to This Privacy Policy</h2>
+      <p>
+        We may update this Privacy Policy when HostelCare adds new features, updates third-party service integrations, or introduces automated data deletion controls.
+        Updates will be posted on this page with an updated Effective Date at the top.
+      </p>
+    </section>
+
+    <section class="card" id="contact">
+      <h2>14. Contact Information</h2>
+      <p>If you have questions about this Privacy Policy, your personal data, or a deletion request, contact:</p>
+      <ul>
+        <li><strong>Developer:</strong> Sahil Kumar Chaudhary</li>
+        <li><strong>Email:</strong> <a href="mailto:sahilku707@gmail.com">sahilku707@gmail.com</a></li>
+        <li><strong>Account Deletion Webpage:</strong> <a href="delete-account.html">delete-account.html</a></li>
+      </ul>
+    </section>
+
+    <footer>
+      HostelCare – Smart Hostel Complaint Management System &copy; 2026 Sahil Kumar Chaudhary.
+    </footer>
+  </main>
+</body>
+</html>
